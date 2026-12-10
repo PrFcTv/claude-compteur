@@ -4,13 +4,15 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFile } from 'child_process';
 import { parseUsage, type AccountUsage, type UsageLine } from './core/usage';
-import { estimate, type Estimate, type Reading } from './core/estimate';
+import { estimate, bestBound, cleanMeasure, higher, type Estimate, type Learned, type Reading } from './core/estimate';
 import type { SessionTimeline } from './transcripts/types';
+import { getEntrypoints } from './config/limits';
 
 const SESSION_MS = 5 * 3_600_000;
 const WEEK_MS = 7 * 86_400_000;
 const KEEP_MS = 6 * WEEK_MS;
 const IDLE_MS = 30 * 60_000;
+const MAX_READINGS = 3000;
 
 export interface WindowView extends Estimate {
   reset: number | undefined;
@@ -24,6 +26,8 @@ export interface AutoView {
   session?: WindowView;
   /** Separate weekly limit of Fable, account-wide. */
   fable?: number;
+  /** Percentage points covered by the clean measure in progress. */
+  measuring?: number;
 }
 
 interface Store {
@@ -31,7 +35,12 @@ interface Store {
   usage?: AccountUsage;
   week: Reading[];
   session: Reading[];
+  learned: { week: Learned; session: Learned };
+  /** Reading the clean measure in progress started from. */
+  measure?: Reading;
 }
+
+const empty = (): Store => ({ week: [], session: [], learned: { week: {}, session: {} } });
 
 function config(): vscode.WorkspaceConfiguration {
   return vscode.workspace.getConfiguration('claudeCompteur');
@@ -62,20 +71,25 @@ function runUsage(): Promise<string> {
   });
 }
 
-function unitsSince(timelines: SessionTimeline[], start: number, now: number): number {
-  let total = 0;
+/** Units used from `start` to `now`: all clients, and those counted as VS Code. */
+function unitsSince(timelines: SessionTimeline[], start: number, now: number): { units: number; here: number } {
+  const counted = new Set(getEntrypoints());
+  let units = 0;
+  let here = 0;
   for (const t of timelines) {
     for (const e of t.entries) {
-      if (e.timestampMs >= start && e.timestampMs <= now) total += e.total;
+      if (e.timestampMs < start || e.timestampMs > now) continue;
+      units += e.total;
+      if (counted.size === 0 || counted.has(e.entrypoint ?? '')) here += e.total;
     }
   }
-  return total;
+  return { units, here };
 }
 
 /** Polls /usage and keeps the readings the estimate is learnt from. */
 export class AccountTracker {
   private readonly file: string;
-  private _store: Store = { week: [], session: [] };
+  private _store: Store = empty();
   private _running: Promise<void> | undefined;
   private _error: string | undefined;
   private _attemptedAt = 0;
@@ -122,18 +136,20 @@ export class AccountTracker {
   }
 
   view(manualWeekly: number | null, manualSession: number | null): AutoView {
-    const { usage, takenAt } = this._store;
+    const { usage, takenAt, learned, measure } = this._store;
     const window = (
       line: UsageLine | undefined,
       readings: Reading[],
+      known: Learned,
       manual: number | null,
     ): WindowView | undefined => {
-      if (line === undefined) return undefined;
-      const e = estimate(readings, manual === null ? undefined : manual / 100);
-      return e === undefined ? undefined : { ...e, reset: line.reset };
+      const last = readings[readings.length - 1];
+      if (line === undefined || last === undefined) return undefined;
+      const e = estimate(last, { ...known, ...(manual !== null && { manual: manual / 100 }) });
+      return { ...e, reset: line.reset };
     };
-    const week = window(usage?.week, this._store.week, manualWeekly);
-    const session = window(usage?.session, this._store.session, manualSession);
+    const week = window(usage?.week, this._store.week, learned.week, manualWeekly);
+    const session = window(usage?.session, this._store.session, learned.session, manualSession);
     return {
       enabled: this.enabled,
       ...(takenAt !== undefined && { takenAt }),
@@ -141,12 +157,44 @@ export class AccountTracker {
       ...(week && { week }),
       ...(session && { session }),
       ...(usage?.fable && { fable: usage.fable.percent }),
+      ...(measure && week && { measuring: Math.max(0, week.account - measure.percent) }),
     };
+  }
+
+  /** The user is about to use the account on this computer only. */
+  async startMeasure(): Promise<boolean> {
+    await this.poll(true);
+    const last = this._store.week[this._store.week.length - 1];
+    if (this._error !== undefined || last === undefined) return false;
+    this._store.measure = last;
+    this._save();
+    return true;
+  }
+
+  /** Points covered, or undefined when the measure could not be used. */
+  async stopMeasure(): Promise<{ points: number; usable: boolean }> {
+    await this.poll(true);
+    const from = this._store.measure;
+    const to = this._store.week[this._store.week.length - 1];
+    if (from === undefined || to === undefined) return { points: 0, usable: false };
+    const measured = cleanMeasure(from, to);
+    const points = to.percent - from.percent;
+    if (measured === undefined) return { points, usable: false };
+    this._store.learned.week.clean = measured;
+    delete this._store.measure;
+    this._save();
+    return { points, usable: true };
+  }
+
+  cancelMeasure(): void {
+    this._load();
+    delete this._store.measure;
+    this._save();
   }
 
   private async _workedSince(since: number | undefined): Promise<boolean> {
     if (since === undefined) return true;
-    return unitsSince(await this.loadTimelines(), since, Date.now()) > 0;
+    return unitsSince(await this.loadTimelines(), since, Date.now()).units > 0;
   }
 
   private async _measure(): Promise<void> {
@@ -157,21 +205,27 @@ export class AccountTracker {
       if (usage === undefined) throw new Error("/usage n'a pas renvoyé les limites de l'abonnement");
       const timelines = await this.loadTimelines();
       this._load();
-      const add = (list: Reading[], line: UsageLine | undefined, period: number): Reading[] => {
+      const learned = this._store.learned;
+      const add = (list: Reading[], known: Learned, line: UsageLine | undefined, period: number): Reading[] => {
         const kept = list.filter((r) => now - r.at < KEEP_MS);
         if (line === undefined) return kept;
         const start = line.reset === undefined ? now - period : line.reset - period;
-        kept.push({ at: now, percent: line.percent, units: unitsSince(timelines, start, now), reset: line.reset });
-        return kept;
+        const reading = { at: now, percent: line.percent, ...unitsSince(timelines, start, now), reset: line.reset };
+        known.auto = higher(known.auto, bestBound(kept, reading));
+        const last = kept[kept.length - 1];
+        // An unchanged reading adds nothing but file size.
+        if (last !== undefined && last.percent === reading.percent && last.units === reading.units) kept.pop();
+        kept.push(reading);
+        return kept.slice(-MAX_READINGS);
       };
-      this._store = {
-        takenAt: now,
-        usage,
-        week: add(this._store.week, usage.week, WEEK_MS),
-        session: add(this._store.session, usage.session, SESSION_MS),
-      };
-      fs.mkdirSync(path.dirname(this.file), { recursive: true });
-      fs.writeFileSync(this.file, JSON.stringify(this._store));
+      const week = add(this._store.week, learned.week, usage.week, WEEK_MS);
+      const session = add(this._store.session, learned.session, usage.session, SESSION_MS);
+      const measure = this._store.measure;
+      this._store = { takenAt: now, usage, week, session, learned, ...(measure && { measure }) };
+      // A measure cannot span a reset.
+      const latest = week[week.length - 1];
+      if (measure !== undefined && latest !== undefined && latest.percent < measure.percent) delete this._store.measure;
+      this._save();
       this._error = undefined;
     } catch (err) {
       this._error = err instanceof Error ? err.message.split('\n')[0] : String(err);
@@ -179,10 +233,15 @@ export class AccountTracker {
     }
   }
 
+  private _save(): void {
+    fs.mkdirSync(path.dirname(this.file), { recursive: true });
+    fs.writeFileSync(this.file, JSON.stringify(this._store));
+  }
+
   private _load(): void {
     try {
       const raw = JSON.parse(fs.readFileSync(this.file, 'utf-8')) as Store;
-      if (Array.isArray(raw.week) && Array.isArray(raw.session)) this._store = raw;
+      if (Array.isArray(raw.week) && Array.isArray(raw.session) && raw.learned) this._store = raw;
     } catch {
       // first run, or unreadable: keep what we have
     }

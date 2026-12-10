@@ -11,7 +11,7 @@ Un petit panneau VS Code qui suit la consommation de **Claude Code dans VS Code,
 ```bash
 npm ci
 npm run package
-code --install-extension claude-compteur-0.2.0.vsix
+code --install-extension claude-compteur-0.3.0.vsix
 ```
 
 Puis rechargez la fenêtre VS Code et lancez la commande **Claude Compteur : ouvrir le panneau** (ou cliquez sur « Claude » dans la barre d'état).
@@ -22,7 +22,10 @@ Pour le mettre en haut à droite : glissez l'onglet vers le haut du groupe de dr
 
 Cliquez sur **Activer le suivi automatique** dans le panneau. L'extension lance alors, toutes les quelques minutes, la commande officielle `claude -p "/usage"` : elle ne consomme pas de quota, c'est Claude Code qui s'authentifie (aucun jeton n'est lu ici), et c'est le seul accès réseau, fait par Claude Code lui-même. Le panneau affiche le pourcentage du compte entier, la part estimée de ce VS Code, et repart de zéro à chaque remise à zéro.
 
-**Comment la part VS Code est estimée.** Entre deux lectures, on compare la hausse du pourcentage du compte à la consommation locale. Un intervalle pendant lequel le compte a servi ailleurs fait paraître 1 % « moins cher » : l'estimation s'appuie sur les intervalles les plus propres. Elle demande au moins 5 points de hausse ; avant cela, le panneau affiche un maximum (`≤`).
+**Comment la part VS Code est calculée.** C'est la consommation locale de VS Code divisée par ce que « vaut » 1 % du quota. Cette valeur dépend de l'abonnement, pas de la semaine : une fois mesurée, l'usage ailleurs ne change plus votre part.
+
+- **Mesure propre** (précis, `≈`) : cliquez sur *Lancer une mesure propre*, utilisez Claude uniquement dans le VS Code de ce PC jusqu'à environ 10 points de plus, puis *Terminer*. À faire une fois.
+- **Sans mesure propre** (`≤`) : l'extension retient l'intervalle où 1 % a valu le plus. Un usage ailleurs ne fait que le faire paraître moins cher, la part affichée est donc un maximum (si la pondération des modèles est juste).
 
 ## Calibration manuelle (sans suivi automatique)
 

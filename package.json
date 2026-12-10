@@ -2,7 +2,7 @@
   "name": "claude-compteur",
   "displayName": "Claude Compteur",
   "description": "Compteur local de la consommation Claude Code de VS Code sur ce PC. Aucun réseau, aucun jeton lu.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "PrFcTv",
   "license": "MIT",
   "categories": [
@@ -53,6 +53,18 @@
       {
         "command": "claudeCompteur.refresh",
         "title": "Claude Compteur : actualiser maintenant"
+      },
+      {
+        "command": "claudeCompteur.measureStart",
+        "title": "Claude Compteur : lancer une mesure propre"
+      },
+      {
+        "command": "claudeCompteur.measureStop",
+        "title": "Claude Compteur : terminer la mesure propre"
+      },
+      {
+        "command": "claudeCompteur.measureCancel",
+        "title": "Claude Compteur : annuler la mesure propre"
       }
     ],
     "viewsContainers": {

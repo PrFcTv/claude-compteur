@@ -205,6 +205,9 @@ function webviewOptions(extensionUri: vscode.Uri): vscode.WebviewOptions {
       'claudeCompteur.activate',
       'claudeCompteur.deactivate',
       'claudeCompteur.refresh',
+      'claudeCompteur.measureStart',
+      'claudeCompteur.measureStop',
+      'claudeCompteur.measureCancel',
     ],
     localResourceRoots: [vscode.Uri.joinPath(extensionUri, 'dist', 'webview')],
   };

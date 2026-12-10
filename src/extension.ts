@@ -167,13 +167,13 @@ export function activate(context: vscode.ExtensionContext): void {
   const projectsDir = defaultProjectsDir();
   let latestScopedTotals: SessionTotals | undefined;
 
-  function loadTimelines(): Promise<SessionTimeline[]> {
+  function loadTimelines(entrypoints = getEntrypoints()): Promise<SessionTimeline[]> {
     return listAllSessions(projectsDir, {
-      entrypoints: getEntrypoints(),
+      entrypoints,
       sinceMs: Date.now() - getLimits().weeklyWindowDays * 86_400_000 - 86_400_000,
     });
   }
-  const tracker = new AccountTracker(context.globalStorageUri.fsPath, loadTimelines);
+  const tracker = new AccountTracker(context.globalStorageUri.fsPath, () => loadTimelines([]));
 
   async function buildHoverData(): Promise<HoverCardData> {
     const now = Date.now();
@@ -316,7 +316,36 @@ export function activate(context: vscode.ExtensionContext): void {
     await poll(true);
   }
 
+  const say = (message: string): void => {
+    void vscode.window.showInformationMessage(`Claude Compteur : ${message}`);
+  };
+  async function startMeasure(): Promise<void> {
+    const go = await vscode.window.showInformationMessage(
+      "Mesure propre : jusqu'à « Terminer », n'utilisez Claude que dans le VS Code de ce PC (ni claude.ai, ni mobile, ni autre machine). Visez 10 points de plus.",
+      { modal: true },
+      'Démarrer',
+    );
+    if (go !== 'Démarrer') return;
+    if (!(await tracker.startMeasure())) say('impossible de lire /usage, mesure non démarrée.');
+    await reload();
+  }
+  async function stopMeasure(): Promise<void> {
+    const { points, usable } = await tracker.stopMeasure();
+    say(
+      usable
+        ? `mesure enregistrée sur ${points} points. L'usage hors VS Code n'a plus d'effet sur votre part.`
+        : `seulement ${points} point(s) : continuez, il en faut au moins 3 (10 pour être précis).`,
+    );
+    await reload();
+  }
+
   context.subscriptions.push(
+    vscode.commands.registerCommand('claudeCompteur.measureStart', () => startMeasure()),
+    vscode.commands.registerCommand('claudeCompteur.measureStop', () => stopMeasure()),
+    vscode.commands.registerCommand('claudeCompteur.measureCancel', async () => {
+      tracker.cancelMeasure();
+      await reload();
+    }),
     vscode.commands.registerCommand('claudeCompteur.activate', () => setAuto(true)),
     vscode.commands.registerCommand('claudeCompteur.deactivate', () => setAuto(false)),
     vscode.commands.registerCommand('claudeCompteur.refresh', () => poll(true)),

@@ -1,80 +1,90 @@
 /**
  * Estimates the share of a quota window used by this computer's VS Code.
  *
- * /usage gives the percentage used by the whole account; local transcripts
- * give the units used here. Comparing how both move between two readings
- * tells what one percent is worth. Usage elsewhere only makes an interval
- * look cheaper (fewer local units for the same percentage), so the estimate
- * leans on the upper intervals.
+ * VS Code's share is its local units divided by what 1 % of the window is
+ * worth. That value belongs to the plan, not to the week: once measured,
+ * usage elsewhere cannot change the figure.
+ *
+ * Between two readings the account may have been used elsewhere, which only
+ * makes 1 % look cheaper. So the highest interval is the closest to the truth,
+ * and the share it gives is a maximum (given the model weighting).
  */
 export interface Reading {
   at: number;
   /** Account usage of the window, 0..100, whole numbers. */
   percent: number;
-  /** Local units used since the window started. */
+  /** Units used on this computer since the window started, all clients. */
   units: number;
+  /** The part of `units` that comes from VS Code. */
+  here: number;
   reset: number | undefined;
+}
+
+export interface Measure {
+  perPercent: number;
+  /** Percentage points the measure spans. */
+  points: number;
+}
+
+export interface Learned {
+  /** Best bound seen in ordinary use. */
+  auto?: Measure;
+  /** Made while the account was used here only. */
+  clean?: Measure;
+  /** Units per percent from a manual calibration. */
+  manual?: number;
 }
 
 export interface Estimate {
   account: number;
-  /** Estimated share of the window used here; an upper bound while !exact. */
+  /** Share of the window used here; a maximum while !exact. */
   vscode: number;
   exact: boolean;
-  /** Percentage points of account usage the estimate was learnt from. */
-  coverage: number;
+  points: number;
 }
 
-/** Below this change, rounding to whole percents is too coarse. */
-const MIN_STEP = 5;
-const QUANTILE = 0.7;
+/** Below this change, the weighting noise of a short interval is too large. */
+const MIN_POINTS = 5;
+const MIN_CLEAN_POINTS = 3;
 const SAME_RESET_MS = 3_600_000;
 
-interface Sample {
-  perPercent: number;
-  weight: number;
+function sameWindow(a: Reading, b: Reading): boolean {
+  return Math.abs((a.reset ?? 0) - (b.reset ?? 0)) <= SAME_RESET_MS;
 }
 
-function samples(readings: Reading[]): Sample[] {
-  const found: Sample[] = [];
-  let from: Reading | undefined;
-  for (const r of readings) {
-    const restarted =
-      from === undefined ||
-      Math.abs((r.reset ?? 0) - (from.reset ?? 0)) > SAME_RESET_MS ||
-      r.percent < from.percent ||
-      r.units < from.units;
-    if (restarted) {
-      from = r;
-      continue;
-    }
-    const step = r.percent - from!.percent;
-    if (step < MIN_STEP) continue;
-    const units = r.units - from!.units;
-    if (units > 0) found.push({ perPercent: units / step, weight: step });
-    from = r;
+export function higher(a: Measure | undefined, b: Measure | undefined): Measure | undefined {
+  if (a === undefined) return b;
+  return b !== undefined && b.perPercent > a.perPercent ? b : a;
+}
+
+/** Best bound ending at `now`, from the window start or an earlier reading. */
+export function bestBound(past: Reading[], now: Reading): Measure | undefined {
+  const start: Reading = { ...now, percent: 0, units: 0 };
+  let best: Measure | undefined;
+  for (const from of [start, ...past]) {
+    const points = now.percent - from.percent;
+    const units = now.units - from.units;
+    if (!sameWindow(from, now) || points < MIN_POINTS || units <= 0) continue;
+    // Whole percents hide up to one point: assume it, so the bound holds.
+    best = higher(best, { perPercent: units / (points + 1), points });
   }
-  return found;
+  return best;
 }
 
-function weightedQuantile(list: Sample[], q: number): number {
-  const sorted = [...list].sort((a, b) => a.perPercent - b.perPercent);
-  const target = q * sorted.reduce((sum, s) => sum + s.weight, 0);
-  let seen = 0;
-  for (const s of sorted) {
-    seen += s.weight;
-    if (seen >= target) return s.perPercent;
-  }
-  return sorted[sorted.length - 1].perPercent;
+/** `from` to `to` with the account used on this computer only. */
+export function cleanMeasure(from: Reading, to: Reading): Measure | undefined {
+  const points = to.percent - from.percent;
+  const units = to.units - from.units;
+  if (!sameWindow(from, to) || points < MIN_CLEAN_POINTS || units <= 0) return undefined;
+  return { perPercent: units / points, points };
 }
 
-/** `fallbackPerPercent` comes from a manual calibration, when there is one. */
-export function estimate(readings: Reading[], fallbackPerPercent?: number): Estimate | undefined {
-  const last = readings[readings.length - 1];
-  if (last === undefined) return undefined;
-  const learnt = samples(readings);
-  const coverage = learnt.reduce((sum, s) => sum + s.weight, 0);
-  const perPercent = learnt.length > 0 ? weightedQuantile(learnt, QUANTILE) : fallbackPerPercent;
-  const vscode = perPercent === undefined ? last.percent : Math.min(last.percent, last.units / perPercent);
-  return { account: last.percent, vscode, exact: perPercent !== undefined, coverage };
+export function estimate(now: Reading, learned: Learned): Estimate {
+  const { auto, clean, manual } = learned;
+  const certified = clean ?? (manual === undefined ? undefined : { perPercent: manual, points: 0 });
+  // A higher bound proves the certified value was measured with outside usage.
+  const used = higher(certified, auto);
+  const vscode =
+    used === undefined ? (now.here > 0 ? now.percent : 0) : Math.min(now.percent, now.here / used.perPercent);
+  return { account: now.percent, vscode, exact: certified !== undefined, points: used?.points ?? 0 };
 }

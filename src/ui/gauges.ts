@@ -7,13 +7,6 @@ export function shareText(w: WindowView): string {
   return `${w.exact ? '≈' : '≤'} ${Math.round(w.vscode)} %`;
 }
 
-function reliability(coverage: number): string {
-  if (coverage === 0) return 'maximum possible, en attente de mesures';
-  if (coverage < 20) return 'fiabilité faible';
-  if (coverage < 50) return 'fiabilité correcte';
-  return 'bonne fiabilité';
-}
-
 function box(title: string, value: string, sub: string, percent: number | undefined): string {
   const level = percent === undefined ? '' : percent >= 100 ? ' over' : percent >= 80 ? ' warn' : '';
   return `<div class="gauge${level}">
@@ -39,16 +32,39 @@ function row(label: string, value: string): string {
   return `<div class="panel-row"><span class="label">${label}</span><span class="value">${value}</span></div>`;
 }
 
-function accountRows(auto: AutoView, now: number): string {
+function link(command: string, label: string): string {
+  return `<a class="button" href="command:claudeCompteur.${command}">${label}</a>`;
+}
+
+function accountRows(auto: AutoView): string {
   const week = auto.week;
   const rows: string[] = [];
   if (week !== undefined) {
     rows.push(row('Compte entier, semaine', `${week.account} %`));
-    if (week.exact) rows.push(row('dont hors de ce VS Code', `≈ ${Math.round(week.account - week.vscode)} %`));
+    const elsewhere = Math.round(week.account - week.vscode);
+    if (week.exact) rows.push(row('dont hors de ce VS Code', `≈ ${elsewhere} %`));
+    else if (elsewhere > 0) rows.push(row('dont hors de ce VS Code', `au moins ${elsewhere} %`));
     if (auto.fable !== undefined) rows.push(row('Limite Fable (compte)', `${auto.fable} %`));
-    rows.push(row('Estimation', reliability(week.coverage)));
   }
   return rows.join('\n');
+}
+
+function measureHtml(auto: AutoView): string {
+  if (auto.week === undefined) return '';
+  if (auto.measuring !== undefined) {
+    return [
+      `<div class="note">Mesure propre en cours : +${auto.measuring} points (visez 10). N'utilisez le compte que dans ce VS Code.</div>`,
+      link('measureStop', 'Terminer la mesure'),
+      '<div class="note"><a href="command:claudeCompteur.measureCancel">annuler la mesure</a></div>',
+    ].join('\n');
+  }
+  if (auto.week.exact) {
+    return '<div class="note">Part mesurée : l\'usage ailleurs ne la gonfle pas. <a href="command:claudeCompteur.measureStart">remesurer</a></div>';
+  }
+  return [
+    '<div class="note">Pour l\'instant, c\'est un maximum. Une mesure propre, une seule fois, le rend précis.</div>',
+    link('measureStart', 'Lancer une mesure propre'),
+  ].join('\n');
 }
 
 export function gaugesHtml(data: HoverCardData): string {
@@ -70,7 +86,7 @@ export function gaugesHtml(data: HoverCardData): string {
     );
   }
   if (auto !== undefined && live) {
-    parts.push(accountRows(auto, nowMs));
+    parts.push(accountRows(auto), measureHtml(auto));
     const age = auto.takenAt === undefined ? 'lecture en cours…' : `lu ${relativeTime(nowMs, auto.takenAt)}`;
     parts.push(
       `<div class="panel-row muted"><span class="label">${age}</span><span class="value"><a href="command:claudeCompteur.refresh">actualiser</a> · <a href="command:claudeCompteur.deactivate">désactiver</a></span></div>`,
