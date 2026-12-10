@@ -30,8 +30,8 @@ test('getLimits returns DEFAULT_LIMITS when configuration is empty', () => {
 // ---------------------------------------------------------------------------
 
 test('getLimits accepts valid positive integers for sessionWindowHours and weeklyWindowDays', () => {
-  __setConfig('claudeUsageMonitor', 'limits.sessionWindowHours', 8);
-  __setConfig('claudeUsageMonitor', 'limits.weeklyWindowDays', 14);
+  __setConfig('claudeCompteur', 'limits.sessionWindowHours', 8);
+  __setConfig('claudeCompteur', 'limits.weeklyWindowDays', 14);
   const result = getLimits();
   expect(result.sessionWindowHours).toBe(8);
   expect(result.weeklyWindowDays).toBe(14);
@@ -42,8 +42,8 @@ test('getLimits accepts valid positive integers for sessionWindowHours and weekl
 // ---------------------------------------------------------------------------
 
 test('getLimits accepts valid positive integers for token limits', () => {
-  __setConfig('claudeUsageMonitor', 'limits.sessionTokens', 50000);
-  __setConfig('claudeUsageMonitor', 'limits.weeklyTokens', 200000);
+  __setConfig('claudeCompteur', 'limits.sessionTokens', 50000);
+  __setConfig('claudeCompteur', 'limits.weeklyTokens', 200000);
   const result = getLimits();
   expect(result.sessionTokens).toBe(50000);
   expect(result.weeklyTokens).toBe(200000);
@@ -54,8 +54,8 @@ test('getLimits accepts valid positive integers for token limits', () => {
 // ---------------------------------------------------------------------------
 
 test('getLimits accepts null for sessionTokens and weeklyTokens', () => {
-  __setConfig('claudeUsageMonitor', 'limits.sessionTokens', null);
-  __setConfig('claudeUsageMonitor', 'limits.weeklyTokens', null);
+  __setConfig('claudeCompteur', 'limits.sessionTokens', null);
+  __setConfig('claudeCompteur', 'limits.weeklyTokens', null);
   const result = getLimits();
   expect(result.sessionTokens).toBeNull();
   expect(result.weeklyTokens).toBeNull();
@@ -66,19 +66,19 @@ test('getLimits accepts null for sessionTokens and weeklyTokens', () => {
 // ---------------------------------------------------------------------------
 
 test('getLimits falls back to defaults for negative sessionWindowHours', () => {
-  __setConfig('claudeUsageMonitor', 'limits.sessionWindowHours', -1);
+  __setConfig('claudeCompteur', 'limits.sessionWindowHours', -1);
   const result = getLimits();
   expect(result.sessionWindowHours).toBe(DEFAULT_LIMITS.sessionWindowHours);
 });
 
 test('getLimits falls back to defaults for zero weeklyWindowDays', () => {
-  __setConfig('claudeUsageMonitor', 'limits.weeklyWindowDays', 0);
+  __setConfig('claudeCompteur', 'limits.weeklyWindowDays', 0);
   const result = getLimits();
   expect(result.weeklyWindowDays).toBe(DEFAULT_LIMITS.weeklyWindowDays);
 });
 
 test('getLimits falls back to defaults for string session token limit', () => {
-  __setConfig('claudeUsageMonitor', 'limits.sessionTokens', 'not-a-number');
+  __setConfig('claudeCompteur', 'limits.sessionTokens', 'not-a-number');
   const result = getLimits();
   expect(result.sessionTokens).toBeNull();
 });

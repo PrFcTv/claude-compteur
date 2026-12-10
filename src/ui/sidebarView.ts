@@ -23,15 +23,35 @@ function burnRateHtml(snapshot: RollingSnapshot): string {
   if (rate === undefined || rate <= 0) return '';
   const eta =
     snapshot.projectedExhaustMs !== undefined
-      ? ` &middot; hits ${escape(shortTokens(snapshot.reference))} in ${escape(durationLabel(snapshot.projectedExhaustMs))}`
+      ? ` &middot; plein dans ${escape(durationLabel(snapshot.projectedExhaustMs))}`
       : '';
-  return `<div class="panel-row muted"><span class="label">Burn</span><span class="value">${escape(shortTokens(Math.round(rate)))} tok/min${eta}</span></div>`;
+  return `<div class="panel-row muted"><span class="label">Rythme</span><span class="value">${escape(shortTokens(Math.round(rate)))} tok/min${eta}</span></div>`;
 }
 
 function modelMixHtml(snapshot: RollingSnapshot): string {
   const mix = snapshot.modelMix;
   if (mix === undefined || mix.length === 0) return '';
-  return `<div class="panel-row muted"><span class="label">Models</span><span class="value">${escape(formatModelMix(mix))}</span></div>`;
+  return `<div class="panel-row muted"><span class="label">Modèles</span><span class="value">${escape(formatModelMix(mix))}</span></div>`;
+}
+
+function gauge(title: string, s: RollingSnapshot, nowMs: number): string {
+  const calibrated = s.referenceSource === 'configured' && s.reference > 0;
+  const percent = calibrated ? Math.round((s.used / s.reference) * 100) : undefined;
+  const level = percent === undefined ? '' : percent >= 100 ? ' over' : percent >= 80 ? ' warn' : '';
+  const reset =
+    s.nextResetAt !== undefined ? `remise à zéro dans ${countdownFormat(s.nextResetAt - nowMs)}` : '';
+  return `<div class="gauge${level}">
+    <div class="gauge-title">${title}</div>
+    <div class="gauge-value">${percent === undefined ? '—' : `${percent} %`}</div>
+    <div class="gauge-sub">${percent === undefined ? 'à calibrer' : escape(reset)}</div>
+  </div>`;
+}
+
+function tipsHtml(tips: string[] | undefined): string {
+  if (tips === undefined || tips.length === 0) return '';
+  return `<h4 class="panel-subtitle">Pour consommer moins</h4>
+  <ul class="tips">${tips.map((t) => `<li>${escape(t)}</li>`).join('')}</ul>
+  <hr>`;
 }
 
 /**
@@ -43,13 +63,13 @@ export function renderUsagePanel(data: HoverCardData): string {
 
   const sessionResetStr =
     session.nextResetAt !== undefined
-      ? `Oldest rolls off in ${countdownFormat(session.nextResetAt - nowMs)}`
-      : 'Oldest rolls off in —';
+      ? `Remise à zéro dans ${countdownFormat(session.nextResetAt - nowMs)}`
+      : 'Remise à zéro : inconnue';
 
   const weeklyResetStr =
     weekly.nextResetAt !== undefined
-      ? `Oldest rolls off in ${countdownFormat(weekly.nextResetAt - nowMs)}`
-      : 'Oldest rolls off in —';
+      ? `Remise à zéro dans ${countdownFormat(weekly.nextResetAt - nowMs)}`
+      : 'Remise à zéro : inconnue';
 
   // Render at a wide native size so the sidebar CSS (`width: 100%; height: auto`)
   // only scales the SVG by a small factor. At the previous 220×14, a ~720px
@@ -73,19 +93,19 @@ export function renderUsagePanel(data: HoverCardData): string {
 
     thisWindowHtml = `
       <div class="panel-row"><span class="label">Session</span><code>${escape(idTail)}</code></div>
-      <div class="panel-row"><span class="label">Cumulative</span><span class="value">${commaFormat(thisWindow.total)} tokens</span></div>
-      <div class="panel-row"><span class="label">Last turn input</span><span class="value">${commaFormat(thisWindow.lastTurnInput)}</span></div>
-      <div class="panel-row"><span class="label">Last turn output</span><span class="value">${commaFormat(thisWindow.lastTurnOutput)}</span></div>
-      <div class="panel-row"><span class="label">Cache hit</span><span class="value">${cacheRatioStr}</span></div>
-      <div class="panel-row"><span class="label">Last activity</span><span class="value">${lastActivityStr}</span></div>
+      <div class="panel-row"><span class="label">Cumul</span><span class="value">${commaFormat(thisWindow.total)} tokens éq.</span></div>
+      <div class="panel-row"><span class="label">Dernière entrée</span><span class="value">${commaFormat(thisWindow.lastTurnInput)}</span></div>
+      <div class="panel-row"><span class="label">Dernière sortie</span><span class="value">${commaFormat(thisWindow.lastTurnOutput)}</span></div>
+      <div class="panel-row"><span class="label">Cache relu</span><span class="value">${cacheRatioStr}</span></div>
+      <div class="panel-row"><span class="label">Dernière activité</span><span class="value">${lastActivityStr}</span></div>
     `;
   } else {
-    thisWindowHtml = `<div class="panel-row muted">No session found for this workspace</div>`;
+    thisWindowHtml = `<div class="panel-row muted">Aucune session pour ce dossier</div>`;
   }
 
   const top5 = allSessions.slice(0, 5);
   const sessionListHtml = top5.length === 0
-    ? `<div class="panel-row muted">No sessions found</div>`
+    ? `<div class="panel-row muted">Aucune session</div>`
     : top5.map((s) => {
         const idTail = s.sessionId.length > 8 ? s.sessionId.slice(-8) : s.sessionId;
         const activityStr = relativeTime(nowMs, s.lastActivityMs);
@@ -97,12 +117,16 @@ export function renderUsagePanel(data: HoverCardData): string {
 
   return `
 <div class="usage-panel">
-  <h3 class="panel-title">Claude Usage</h3>
+  <h3 class="panel-title">Claude Compteur</h3>
+  <div class="gauges">${gauge('5 heures', session, nowMs)}${gauge('Semaine', weekly, nowMs)}</div>
+  <div class="panel-row muted">VS Code sur ce PC, estimation · <a href="command:claudeCompteur.calibrate">calibrer</a></div>
+  <hr>
+  ${tipsHtml(data.tips)}
 
   <div class="window-section">
     <div class="panel-row">
       <span class="label">${escape(session.windowLabel)}</span>
-      <span class="value">${commaFormat(session.used)} tokens &middot; ${escape(rollingRowLabel(session.used, session.reference, session.referenceSource))} &middot; ${sessionResetStr}</span>
+      <span class="value">${commaFormat(session.used)} tokens éq. &middot; ${escape(rollingRowLabel(session.used, session.reference, session.referenceSource))} &middot; ${sessionResetStr}</span>
     </div>
     <div class="progress-row">${sessionBarSvg}</div>
     ${burnRateHtml(session)}
@@ -112,25 +136,25 @@ export function renderUsagePanel(data: HoverCardData): string {
   <div class="window-section">
     <div class="panel-row">
       <span class="label">${escape(weekly.windowLabel)}</span>
-      <span class="value">${commaFormat(weekly.used)} tokens &middot; ${escape(rollingRowLabel(weekly.used, weekly.reference, weekly.referenceSource))} &middot; ${weeklyResetStr}</span>
+      <span class="value">${commaFormat(weekly.used)} tokens éq. &middot; ${escape(rollingRowLabel(weekly.used, weekly.reference, weekly.referenceSource))} &middot; ${weeklyResetStr}</span>
     </div>
     <div class="progress-row">${weeklyBarSvg}</div>
     ${burnRateHtml(weekly)}
   </div>
 
   ${sparklineSvg !== '' ? `<div class="window-section">
-    <div class="panel-row"><span class="label">Last hour</span></div>
+    <div class="panel-row"><span class="label">Dernière heure</span></div>
     <div class="progress-row">${sparklineSvg}</div>
   </div>` : ''}
 
   <hr>
 
-  <h4 class="panel-subtitle">This window</h4>
+  <h4 class="panel-subtitle">Ce dossier</h4>
   ${thisWindowHtml}
 
   <hr>
 
-  <h4 class="panel-subtitle">Recently active sessions (last 5)</h4>
+  <h4 class="panel-subtitle">Dernières sessions (5)</h4>
   ${sessionListHtml}
 </div>
   `.trim();
@@ -168,65 +192,117 @@ export class UsageSidebarProvider implements vscode.WebviewViewProvider {
   ): void {
     this._webview = webviewView;
 
-    webviewView.webview.options = {
-      enableScripts: true,
-      localResourceRoots: [
-        vscode.Uri.joinPath(this.extensionUri, 'dist', 'webview'),
-      ],
-    };
+    webviewView.webview.options = webviewOptions(this.extensionUri);
 
-    webviewView.webview.html = this.getHtml(webviewView.webview);
+    webviewView.webview.html = shellHtml(webviewView.webview, this.extensionUri);
 
     const listener = (): void => {
       this._postPanel();
     };
 
     this.watcher.on('change', listener);
+    webviewView.webview.onDidReceiveMessage?.(listener);
 
     webviewView.onDidDispose(() => {
       this._webview = undefined;
       this.watcher.off('change', listener);
     });
   }
+}
 
-  // ---------------------------------------------------------------------------
-  // Private: HTML shell
-  // ---------------------------------------------------------------------------
+function webviewOptions(extensionUri: vscode.Uri): vscode.WebviewOptions {
+  return {
+    enableScripts: true,
+    enableCommandUris: ['claudeCompteur.calibrate'],
+    localResourceRoots: [vscode.Uri.joinPath(extensionUri, 'dist', 'webview')],
+  };
+}
 
-  private getHtml(webview: vscode.Webview): string {
-    const styleUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.extensionUri, 'dist', 'webview', 'style.css'),
-    );
-    const scriptUri = webview.asWebviewUri(
-      vscode.Uri.joinPath(this.extensionUri, 'dist', 'webview', 'main.js'),
-    );
+function shellHtml(webview: vscode.Webview, extensionUri: vscode.Uri): string {
+  const styleUri = webview.asWebviewUri(
+    vscode.Uri.joinPath(extensionUri, 'dist', 'webview', 'style.css'),
+  );
+  const scriptUri = webview.asWebviewUri(
+    vscode.Uri.joinPath(extensionUri, 'dist', 'webview', 'main.js'),
+  );
 
-    // CSP: deny everything by default; allow only same-origin (webview) style and script.
-    // SVG progress bars are inlined as <svg> markup, so no img-src is needed.
-    // 'unsafe-inline' on style-src-attr permits VS Code's themed inline style
-    // attributes that the sparkline/progress fragments use; it's scoped to
-    // attributes, not <style> blocks.
-    const csp = [
-      `default-src 'none'`,
-      `style-src ${webview.cspSource} 'unsafe-inline'`,
-      `script-src ${webview.cspSource}`,
-    ].join('; ');
+  // CSP: deny everything by default; allow only same-origin (webview) style and script.
+  // SVG progress bars are inlined as <svg> markup, so no img-src is needed.
+  // 'unsafe-inline' on style-src-attr permits VS Code's themed inline style
+  // attributes that the sparkline/progress fragments use; it's scoped to
+  // attributes, not <style> blocks.
+  const csp = [
+    `default-src 'none'`,
+    `style-src ${webview.cspSource} 'unsafe-inline'`,
+    `script-src ${webview.cspSource}`,
+  ].join('; ');
 
-    return /* html */ `<!DOCTYPE html>
-<html lang="en">
+  return /* html */ `<!DOCTYPE html>
+<html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="${csp}">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <link rel="stylesheet" href="${styleUri}">
-  <title>Claude Usage</title>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="${csp}">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="${styleUri}">
+<title>Claude Compteur</title>
 </head>
 <body>
-  <div id="usage-root">
-    <div class="usage-panel"><div class="panel-row muted">Loading…</div></div>
-  </div>
-  <script src="${scriptUri}"></script>
+<div id="usage-root">
+  <div class="usage-panel"><div class="panel-row muted">Chargement…</div></div>
+</div>
+<script src="${scriptUri}"></script>
 </body>
 </html>`;
+}
+
+// ---------------------------------------------------------------------------
+// Editor panel: a normal tab, so it can be moved to any editor group and pinned.
+// ---------------------------------------------------------------------------
+
+export const PANEL_TYPE = 'claudeCompteur.panel';
+
+export class UsagePanel implements vscode.WebviewPanelSerializer {
+  private _panel: vscode.WebviewPanel | undefined;
+
+  constructor(
+    private readonly extensionUri: vscode.Uri,
+    private readonly getHoverData: () => HoverCardData,
+  ) {}
+
+  open(): void {
+    if (this._panel !== undefined) {
+      this._panel.reveal(undefined, true);
+      return;
+    }
+    this._attach(
+      vscode.window.createWebviewPanel(
+        PANEL_TYPE,
+        'Claude Compteur',
+        { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
+        webviewOptions(this.extensionUri),
+      ),
+    );
+  }
+
+  /** Called by VS Code to restore the tab after a window reload. */
+  async deserializeWebviewPanel(panel: vscode.WebviewPanel): Promise<void> {
+    panel.webview.options = webviewOptions(this.extensionUri);
+    this._attach(panel);
+  }
+
+  refresh(): void {
+    void this._panel?.webview.postMessage({ type: 'panel', html: renderUsagePanel(this.getHoverData()) });
+  }
+
+  private _attach(panel: vscode.WebviewPanel): void {
+    this._panel = panel;
+    panel.onDidDispose(() => {
+      this._panel = undefined;
+    });
+    // The page is rebuilt when the tab is hidden then shown: send the data again.
+    panel.onDidChangeViewState(() => this.refresh());
+    panel.webview.onDidReceiveMessage(() => this.refresh());
+    panel.webview.html = shellHtml(panel.webview, this.extensionUri);
+    this.refresh();
   }
 }

@@ -25,7 +25,7 @@ const VALID: ReadonlySet<UnconfiguredBarStyle> = new Set([
  *                                     retained for users who prefer them.
  */
 export function getUnconfiguredBarStyle(): UnconfiguredBarStyle {
-  const cfg = vscode.workspace.getConfiguration('claudeUsageMonitor');
+  const cfg = vscode.workspace.getConfiguration('claudeCompteur');
   const raw = cfg.get<unknown>('unconfiguredBarStyle');
   if (typeof raw === 'string' && VALID.has(raw as UnconfiguredBarStyle)) {
     return raw as UnconfiguredBarStyle;

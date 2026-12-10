@@ -10,7 +10,7 @@ export const DEFAULT_THRESHOLDS: Thresholds = { warning: 100000, critical: 16000
 let _warnedMisconfigured = false;
 
 export function getThresholds(): Thresholds {
-  const cfg = vscode.workspace.getConfiguration('claudeUsageMonitor');
+  const cfg = vscode.workspace.getConfiguration('claudeCompteur');
 
   const rawWarning = cfg.get<unknown>('warningTokens');
   const rawCritical = cfg.get<unknown>('criticalTokens');
@@ -28,7 +28,7 @@ export function getThresholds(): Thresholds {
   if (warning > critical) {
     if (!_warnedMisconfigured) {
       console.warn(
-        '[claude-usage-monitor] warningTokens > criticalTokens; clamping warning to critical.',
+        '[claude-compteur] warningTokens > criticalTokens; clamping warning to critical.',
       );
       _warnedMisconfigured = true;
     }
@@ -49,8 +49,8 @@ export function onDidChangeThresholds(
 ): vscode.Disposable {
   return vscode.workspace.onDidChangeConfiguration((e) => {
     if (
-      e.affectsConfiguration('claudeUsageMonitor.warningTokens') ||
-      e.affectsConfiguration('claudeUsageMonitor.criticalTokens')
+      e.affectsConfiguration('claudeCompteur.warningTokens') ||
+      e.affectsConfiguration('claudeCompteur.criticalTokens')
     ) {
       listener(getThresholds());
     }

@@ -29,7 +29,7 @@ const VALID_MODES: NudgeMode[] = ['off', 'once-per-session', 'on-warning', 'on-c
 // ---------------------------------------------------------------------------
 
 export function getNudgeConfig(): NudgeConfig {
-  const cfg = vscode.workspace.getConfiguration('claudeUsageMonitor');
+  const cfg = vscode.workspace.getConfiguration('claudeCompteur');
 
   const rawMode = cfg.get<unknown>('nudge.mode');
   const mode: NudgeMode =
@@ -57,7 +57,7 @@ export function getNudgeConfig(): NudgeConfig {
 // ---------------------------------------------------------------------------
 
 export async function addSuppressedSession(sessionId: string): Promise<void> {
-  const cfg = vscode.workspace.getConfiguration('claudeUsageMonitor');
+  const cfg = vscode.workspace.getConfiguration('claudeCompteur');
   const rawSuppressed = cfg.get<unknown>('nudge.suppressedSessions');
   const current: string[] =
     Array.isArray(rawSuppressed) && rawSuppressed.every((x) => typeof x === 'string')

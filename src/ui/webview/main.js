@@ -9,6 +9,9 @@
 (function () {
   'use strict';
 
+  // Tells the editor panel the page is ready to receive data.
+  var api = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : undefined;
+
   window.addEventListener('message', function (event) {
     var message = event.data;
     if (!message || message.type !== 'panel') return;
@@ -27,4 +30,6 @@
     // per-instance in the Security tab as a known false-positive.
     root.innerHTML = message.html;
   });
+
+  if (api) api.postMessage({ type: 'ready' });
 }());

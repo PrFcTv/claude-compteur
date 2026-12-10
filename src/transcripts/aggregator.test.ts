@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest';
 import * as path from 'path';
-import { aggregateSession, aggregateSessionTimeline, computeBillable } from './aggregator';
+import { aggregateSession, aggregateSessionTimeline } from './aggregator';
 import expected from './__fixtures__/expected-totals.json';
 import expectedTimeline from './__fixtures__/expected-timeline.json';
 
@@ -71,19 +71,6 @@ test('aggregateSessionTimeline cumulative matches aggregateSession for session-a
   expect(timeline.cumulative.lastTurnOutput).toBe(totals.lastTurnOutput);
 });
 
-test('computeBillable applies Anthropic cache-price weights', () => {
-  expect(computeBillable(0, 0, 0, 0)).toBe(0);
-  expect(computeBillable(100, 50, 0, 0)).toBe(150);
-  // cacheCreate weighted at 1.25
-  expect(computeBillable(0, 0, 1000, 0)).toBe(1250);
-  // cacheRead weighted at 0.10
-  expect(computeBillable(0, 0, 0, 1000)).toBe(100);
-  // combined: 100 + 50 + 1000*1.25 + 17_247_221*0.10 = 1_726_122 (rounds)
-  expect(computeBillable(100, 50, 1000, 17_247_221)).toBe(
-    Math.round(100 + 50 + 1000 * 1.25 + 17_247_221 * 0.1),
-  );
-});
-
 test('aggregateSession dedupes by message.id, keeping each id once', async () => {
   const result = await aggregateSession(path.join(fixturesDir, 'session-dup.jsonl'));
   // 4 records, 2 unique ids → keep msg_aaa (100/50/1000/0) and msg_bbb (200/100/0/1100)
@@ -91,12 +78,12 @@ test('aggregateSession dedupes by message.id, keeping each id once', async () =>
   expect(result.output).toBe(150);
   expect(result.cacheCreate).toBe(1000);
   expect(result.cacheRead).toBe(1100);
-  // billable: 300 + 150 + 1000*1.25 + 1100*0.10 = 1810
-  expect(result.total).toBe(1810);
+  // 300 + 150*5 + 1000*1.25 + 1100*0.05 = 2355
+  expect(result.total).toBe(2355);
 });
 
 test('aggregateSessionTimeline dedupes by message.id (one entry per unique id)', async () => {
   const result = await aggregateSessionTimeline(path.join(fixturesDir, 'session-dup.jsonl'));
   expect(result.entries.length).toBe(2);
-  expect(result.cumulative.total).toBe(1810);
+  expect(result.cumulative.total).toBe(2355);
 });

@@ -3,6 +3,10 @@ export interface UsageRecord {
   output: number;
   cacheCreate: number;
   cacheRead: number;
+  /** The 1-hour part of cacheCreate. */
+  cacheCreate1h?: number;
+  /** "claude-vscode", "cli"… from the transcript row. */
+  entrypoint?: string;
   timestampMs?: number;
   /** Stable id from `message.id` — used to dedupe streamed-then-finalized rows. */
   messageId?: string;
@@ -30,6 +34,11 @@ export interface TimelineEntry {
   cacheCreate: number;
   cacheRead: number;
   total: number;
+  cacheCreate1h?: number;
+  messageId?: string;
+  entrypoint?: string;
+  /** True when the request was made by a subagent. */
+  subagent?: boolean;
   /** Model id from `message.model`; undefined when the source line omitted it. */
   model?: string;
 }

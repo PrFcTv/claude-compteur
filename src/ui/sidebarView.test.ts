@@ -80,11 +80,11 @@ function makeHoverData(overrides: Partial<HoverCardData> = {}): HoverCardData {
 
 test('renderUsagePanel contains all major section labels', () => {
   const html = renderUsagePanel(makeHoverData());
-  expect(html).toContain('Claude Usage');
+  expect(html).toContain('Claude Compteur');
   expect(html).toContain('Session (5h)');
   expect(html).toContain('Weekly (7d)');
-  expect(html).toContain('This window');
-  expect(html).toContain('Recently active sessions');
+  expect(html).toContain('Ce dossier');
+  expect(html).toContain('Dernières sessions');
 });
 
 test('renderUsagePanel shows soft-reference label when session limit is null', () => {
@@ -98,18 +98,18 @@ test('renderUsagePanel shows soft-reference label when session limit is null', (
       }),
     }),
   );
-  expect(html).toContain('typical');
+  expect(html).toContain('non calibré');
   expect(html).toContain('10.0%');
 });
 
 test('renderUsagePanel shows "No session found" when thisWindow is undefined', () => {
   const html = renderUsagePanel(makeHoverData({ thisWindow: undefined }));
-  expect(html).toContain('No session found for this workspace');
+  expect(html).toContain('Aucune session pour ce dossier');
 });
 
-test('renderUsagePanel shows "No sessions found" when allSessions is empty', () => {
+test('renderUsagePanel shows "Aucune session" when allSessions is empty', () => {
   const html = renderUsagePanel(makeHoverData({ allSessions: [] }));
-  expect(html).toContain('No sessions found');
+  expect(html).toContain('Aucune session');
 });
 
 test('renderUsagePanel renders a Burn row with rate + projected exhaust when burn > 0', () => {
@@ -121,7 +121,7 @@ test('renderUsagePanel renders a Burn row with rate + projected exhaust when bur
       }),
     }),
   );
-  expect(html).toContain('>Burn<');
+  expect(html).toContain('>Rythme<');
   expect(html).toContain('tok/min');
 });
 
@@ -132,7 +132,7 @@ test('renderUsagePanel suppresses the Burn row when tokensPerMin is zero', () =>
       weekly: makeWeeklySnapshot({ tokensPerMin: 0 }),
     }),
   );
-  expect(html).not.toContain('>Burn<');
+  expect(html).not.toContain('>Rythme<');
 });
 
 test('renderUsagePanel renders a Models row when modelMix is populated', () => {
@@ -146,7 +146,7 @@ test('renderUsagePanel renders a Models row when modelMix is populated', () => {
       }),
     }),
   );
-  expect(html).toContain('>Models<');
+  expect(html).toContain('>Modèles<');
 });
 
 test('renderUsagePanel suppresses the Models row when modelMix is empty', () => {
@@ -155,7 +155,7 @@ test('renderUsagePanel suppresses the Models row when modelMix is empty', () => 
       session: makeSnapshot({ modelMix: [] }),
     }),
   );
-  expect(html).not.toContain('>Models<');
+  expect(html).not.toContain('>Modèles<');
 });
 
 // ---------------------------------------------------------------------------
@@ -219,17 +219,17 @@ test('package.json contributes shape is correct', () => {
     };
   };
 
-  expect(pkg.contributes.viewsContainers.activitybar[0].id).toBe('claudeUsageMonitor');
-  expect(pkg.contributes.views['claudeUsageMonitor'][0].id).toBe('claudeUsageMonitor.view');
-  expect(pkg.contributes.views['claudeUsageMonitor'][0].type).toBe('webview');
+  expect(pkg.contributes.viewsContainers.activitybar[0].id).toBe('claudeCompteur');
+  expect(pkg.contributes.views['claudeCompteur'][0].id).toBe('claudeCompteur.view');
+  expect(pkg.contributes.views['claudeCompteur'][0].type).toBe('webview');
 
   const props = pkg.contributes.configuration.properties;
-  expect(props).toHaveProperty('claudeUsageMonitor.nudge.mode');
-  expect(props).toHaveProperty('claudeUsageMonitor.nudge.minIntervalMinutes');
-  expect(props).toHaveProperty('claudeUsageMonitor.nudge.suppressedSessions');
-  expect(props).toHaveProperty('claudeUsageMonitor.limits.sessionTokens');
-  expect(props).toHaveProperty('claudeUsageMonitor.limits.weeklyTokens');
-  expect(props).toHaveProperty('claudeUsageMonitor.limits.sessionWindowHours');
-  expect(props).toHaveProperty('claudeUsageMonitor.limits.weeklyWindowDays');
-  expect(props).toHaveProperty('claudeUsageMonitor.unconfiguredBarStyle');
+  expect(props).toHaveProperty('claudeCompteur.nudge.mode');
+  expect(props).toHaveProperty('claudeCompteur.nudge.minIntervalMinutes');
+  expect(props).toHaveProperty('claudeCompteur.nudge.suppressedSessions');
+  expect(props).toHaveProperty('claudeCompteur.limits.sessionTokens');
+  expect(props).toHaveProperty('claudeCompteur.limits.weeklyTokens');
+  expect(props).toHaveProperty('claudeCompteur.limits.sessionWindowHours');
+  expect(props).toHaveProperty('claudeCompteur.limits.weeklyWindowDays');
+  expect(props).toHaveProperty('claudeCompteur.unconfiguredBarStyle');
 });

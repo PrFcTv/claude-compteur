@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as readline from 'readline';
 import * as path from 'path';
 import { parseTranscriptLine } from './parser';
+import { equivalentTokens } from '../core/pricing';
 import type { SessionTotals, SessionTimeline, TimelineEntry, UsageRecord } from './types';
 
 /**
@@ -11,25 +12,20 @@ import type { SessionTotals, SessionTimeline, TimelineEntry, UsageRecord } from 
  */
 export const MAX_FILE_BYTES = 256 * 1024 * 1024;
 
-/**
- * Effective "billable" tokens, matching Anthropic's standard prompt-caching
- * price weights (input=1.00, output=1.00, cacheCreate=1.25, cacheRead=0.10).
- *
- * Raw input+output+cache_create+cache_read overcounts dramatically when
- * cache reads dominate long-context sessions — the user-facing totals here
- * track Anthropic's session/weekly quota meters instead.
- */
-export function computeBillable(
-  input: number,
-  output: number,
-  cacheCreate: number,
-  cacheRead: number,
-): number {
-  return Math.round(input + output + cacheCreate * 1.25 + cacheRead * 0.1);
-}
-
 interface AggregateOptions {
   collectEntries: boolean;
+}
+
+/** Streamed rows repeat a message with growing counts: keep the highest. */
+function mergeRows(a: UsageRecord, b: UsageRecord): UsageRecord {
+  return {
+    ...a,
+    input: Math.max(a.input, b.input),
+    output: Math.max(a.output, b.output),
+    cacheCreate: Math.max(a.cacheCreate, b.cacheCreate),
+    cacheCreate1h: Math.max(a.cacheCreate1h ?? 0, b.cacheCreate1h ?? 0),
+    cacheRead: Math.max(a.cacheRead, b.cacheRead),
+  };
 }
 
 interface AggregateResult {
@@ -46,48 +42,57 @@ async function aggregateFile(filePath: string, opts: AggregateOptions): Promise<
     return null;
   }
 
-  let input = 0;
-  let output = 0;
-  let cacheCreate = 0;
-  let cacheRead = 0;
-  let last: UsageRecord = { input: 0, output: 0, cacheCreate: 0, cacheRead: 0 };
-  const entries: TimelineEntry[] = [];
-  const seenIds = new Set<string>();
+  const records = new Map<string, UsageRecord>();
+  let anonymous = 0;
 
   const stream = fs.createReadStream(filePath, { flags: 'r' });
   const rl = readline.createInterface({ input: stream, crlfDelay: Infinity });
 
   for await (const line of rl) {
+    // Most rows carry no usage; skipping them before JSON.parse is much faster.
+    if (!line.includes('"usage"')) continue;
     const record = parseTranscriptLine(line);
     if (record === null) continue;
-    if (record.messageId !== undefined) {
-      if (seenIds.has(record.messageId)) continue;
-      seenIds.add(record.messageId);
-    }
+    const key = record.messageId ?? `#${anonymous++}`;
+    const previous = records.get(key);
+    records.set(key, previous === undefined ? record : mergeRows(previous, record));
+  }
+
+  let input = 0;
+  let output = 0;
+  let cacheCreate = 0;
+  let cacheRead = 0;
+  let total = 0;
+  let last: UsageRecord = { input: 0, output: 0, cacheCreate: 0, cacheRead: 0 };
+  const entries: TimelineEntry[] = [];
+
+  for (const record of records.values()) {
+    const weighted = equivalentTokens(record, record.model);
     input += record.input;
     output += record.output;
     cacheCreate += record.cacheCreate;
     cacheRead += record.cacheRead;
+    total += weighted;
     last = record;
 
     if (opts.collectEntries && record.timestampMs !== undefined) {
-      const entry: TimelineEntry = {
-        timestampMs: record.timestampMs,
+      const { timestampMs, model, messageId, entrypoint, cacheCreate1h } = record;
+      entries.push({
+        timestampMs,
         input: record.input,
         output: record.output,
         cacheCreate: record.cacheCreate,
         cacheRead: record.cacheRead,
-        total: computeBillable(record.input, record.output, record.cacheCreate, record.cacheRead),
-      };
-      if (record.model !== undefined) {
-        entry.model = record.model;
-      }
-      entries.push(entry);
+        total: weighted,
+        ...(model !== undefined && { model }),
+        ...(messageId !== undefined && { messageId }),
+        ...(entrypoint !== undefined && { entrypoint }),
+        ...(cacheCreate1h !== undefined && cacheCreate1h > 0 && { cacheCreate1h }),
+      });
     }
   }
 
   const sessionId = path.basename(filePath, '.jsonl');
-  const total = computeBillable(input, output, cacheCreate, cacheRead);
 
   return {
     totals: {

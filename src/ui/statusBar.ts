@@ -1,16 +1,10 @@
 import * as vscode from 'vscode';
-import type { TranscriptWatcher } from '../transcripts/watcher';
-import type { SessionTotals } from '../transcripts/types';
-import type { HoverCardData } from './hoverCard';
+import type { HoverCardData, RollingSnapshot } from './hoverCard';
 import { renderHoverMarkdown } from './hoverCard';
 
 // ---------------------------------------------------------------------------
 // Public interfaces
 // ---------------------------------------------------------------------------
-
-export interface ThresholdsGetter {
-  (): { warning: number; critical: number };
-}
 
 export interface HoverDataGetter {
   (): HoverCardData;
@@ -31,54 +25,31 @@ function format(n: number): string {
   return String(n);
 }
 
-/**
- * Build a 10-segment fill indicator using Unicode block characters.
- * Full block U+2588 for filled segments, light shade U+2591 for empty.
- * Ratio = used / limit, clamped to [0, 1].
- */
-function buildFillIndicator(used: number, limit: number, segments = 10): string {
-  const ratio = Math.min(used / limit, 1);
-  const filled = Math.round(ratio * segments);
-  return '█'.repeat(filled) + '░'.repeat(segments - filled);
+/** "5h 23 %", or undefined while the window is not calibrated. */
+function share(label: string, s: RollingSnapshot): { text: string; ratio: number } | undefined {
+  if (s.limit === null || s.limit <= 0) return undefined;
+  const ratio = s.used / s.limit;
+  return { text: `${label} ${Math.round(ratio * 100)} %`, ratio };
 }
 
 /** Apply text, color state, and tooltip to the status bar item. */
-function update(
-  item: vscode.StatusBarItem,
-  totals: SessionTotals,
-  thresholds: { warning: number; critical: number },
-  hoverData?: HoverCardData,
-): void {
-  // Determine numerator and denominator for the fill ratio
-  let used: number;
-  let limit: number;
+function update(item: vscode.StatusBarItem, data: HoverCardData): void {
+  const parts = [share('5h', data.session), share('sem.', data.weekly)].filter((p) => p !== undefined);
+  item.text =
+    parts.length > 0
+      ? `$(pulse) Claude ${parts.map((p) => p.text).join(' · ')}`
+      : `$(pulse) Claude ${format(data.session.used)} (à calibrer)`;
 
-  if (hoverData !== undefined && hoverData.session.limit !== null) {
-    used = hoverData.session.used;
-    limit = hoverData.session.limit;
-  } else {
-    used = hoverData?.thisWindow?.total ?? totals.total;
-    limit = thresholds.critical;
-  }
-
-  const ratio = limit > 0 ? used / limit : 0;
-  // Fallback 0.625 mirrors the default 100_000/160_000 warning:critical ratio.
-  const warningRatio = thresholds.critical > 0 ? thresholds.warning / thresholds.critical : 0.625;
-
-  const fillBar = buildFillIndicator(used, limit > 0 ? limit : 1);
-  item.text = `${fillBar} Claude ${format(totals.total)}`;
-
-  if (ratio >= 1.0) {
+  const ratio = Math.max(0, ...parts.map((p) => p.ratio));
+  if (ratio >= 1) {
     item.backgroundColor = new vscode.ThemeColor('statusBarItem.errorBackground');
-  } else if (ratio >= warningRatio) {
+  } else if (ratio >= 0.8) {
     item.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
   } else {
     item.backgroundColor = undefined;
   }
 
-  if (hoverData !== undefined) {
-    item.tooltip = renderHoverMarkdown(hoverData);
-  }
+  item.tooltip = renderHoverMarkdown(data);
 }
 
 // ---------------------------------------------------------------------------
@@ -87,26 +58,19 @@ function update(
 
 export function createStatusBar(
   context: vscode.ExtensionContext,
-  watcher: TranscriptWatcher,
-  getThresholds: ThresholdsGetter,
-  getHoverData?: HoverDataGetter,
-): vscode.StatusBarItem {
-  const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
-  item.text = '░░░░░░░░░░ Claude —';
-
-  watcher.on('change', (totals: SessionTotals) => {
-    const hoverData = getHoverData !== undefined ? getHoverData() : undefined;
-    update(item, totals, getThresholds(), hoverData);
-  });
-
+  getHoverData: HoverDataGetter,
+): { item: vscode.StatusBarItem; refresh: () => void } {
+  const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
+  item.text = '$(pulse) Claude —';
+  item.command = 'claudeCompteur.openPanel';
   item.show();
   context.subscriptions.push(item);
 
-  return item;
+  return { item, refresh: () => update(item, getHoverData()) };
 }
 
 // ---------------------------------------------------------------------------
 // Test surface — only used by statusBar.test.ts
 // ---------------------------------------------------------------------------
 
-export const _test = { format, buildFillIndicator, update };
+export const _test = { format, update };

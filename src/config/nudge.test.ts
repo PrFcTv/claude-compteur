@@ -23,9 +23,9 @@ test('returns DEFAULT_NUDGE_CONFIG when configuration is empty', () => {
 // ---------------------------------------------------------------------------
 
 test('returns user values when mode, interval and suppressedSessions are valid', () => {
-  __setConfig('claudeUsageMonitor', 'nudge.mode', 'on-each');
-  __setConfig('claudeUsageMonitor', 'nudge.minIntervalMinutes', 5);
-  __setConfig('claudeUsageMonitor', 'nudge.suppressedSessions', ['sess-1', 'sess-2']);
+  __setConfig('claudeCompteur', 'nudge.mode', 'on-each');
+  __setConfig('claudeCompteur', 'nudge.minIntervalMinutes', 5);
+  __setConfig('claudeCompteur', 'nudge.suppressedSessions', ['sess-1', 'sess-2']);
 
   const result = getNudgeConfig();
   expect(result.mode).toBe('on-each');
@@ -38,7 +38,7 @@ test('returns user values when mode, interval and suppressedSessions are valid',
 // ---------------------------------------------------------------------------
 
 test('falls back to default mode on invalid mode string', () => {
-  __setConfig('claudeUsageMonitor', 'nudge.mode', 'always');
+  __setConfig('claudeCompteur', 'nudge.mode', 'always');
 
   const result = getNudgeConfig();
   expect(result.mode).toBe(DEFAULT_NUDGE_CONFIG.mode);
@@ -49,7 +49,7 @@ test('falls back to default mode on invalid mode string', () => {
 // ---------------------------------------------------------------------------
 
 test('falls back to default minIntervalMinutes when value is negative', () => {
-  __setConfig('claudeUsageMonitor', 'nudge.minIntervalMinutes', -5);
+  __setConfig('claudeCompteur', 'nudge.minIntervalMinutes', -5);
 
   const result = getNudgeConfig();
   expect(result.minIntervalMinutes).toBe(DEFAULT_NUDGE_CONFIG.minIntervalMinutes);
@@ -60,7 +60,7 @@ test('falls back to default minIntervalMinutes when value is negative', () => {
 // ---------------------------------------------------------------------------
 
 test('falls back to default suppressedSessions when value is not an array', () => {
-  __setConfig('claudeUsageMonitor', 'nudge.suppressedSessions', 'not-an-array');
+  __setConfig('claudeCompteur', 'nudge.suppressedSessions', 'not-an-array');
 
   const result = getNudgeConfig();
   expect(result.suppressedSessions).toEqual([]);
@@ -71,7 +71,7 @@ test('falls back to default suppressedSessions when value is not an array', () =
 // ---------------------------------------------------------------------------
 
 test('falls back to default suppressedSessions when array contains non-strings', () => {
-  __setConfig('claudeUsageMonitor', 'nudge.suppressedSessions', [1, 2, 3]);
+  __setConfig('claudeCompteur', 'nudge.suppressedSessions', [1, 2, 3]);
 
   const result = getNudgeConfig();
   expect(result.suppressedSessions).toEqual([]);
@@ -82,7 +82,7 @@ test('falls back to default suppressedSessions when array contains non-strings',
 // ---------------------------------------------------------------------------
 
 test('addSuppressedSession appends new session and deduplicates', async () => {
-  __setConfig('claudeUsageMonitor', 'nudge.suppressedSessions', ['existing-sess']);
+  __setConfig('claudeCompteur', 'nudge.suppressedSessions', ['existing-sess']);
 
   await addSuppressedSession('new-sess');
   const after1 = getNudgeConfig();

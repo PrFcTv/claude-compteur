@@ -87,6 +87,8 @@ export interface HoverCardData {
   sparkline?: Sample[];
   /** Style for the no-limit Session/Weekly bars. Defaults to 'heatmap'. */
   barStyle?: UnconfiguredBarStyle;
+  /** Advice drawn from the weekly window. */
+  tips?: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -107,8 +109,8 @@ function sparklineImg(samples: Sample[]): string {
 
 function resetLabel(snapshot: RollingSnapshot, nowMs: number): string {
   return snapshot.nextResetAt !== undefined
-    ? `Oldest rolls off in ${countdownFormat(snapshot.nextResetAt - nowMs)}`
-    : 'Oldest rolls off in —';
+    ? `Remise à zéro dans ${countdownFormat(snapshot.nextResetAt - nowMs)}`
+    : 'Remise à zéro : inconnue';
 }
 
 function burnRateLine(snapshot: RollingSnapshot): string {
@@ -116,15 +118,15 @@ function burnRateLine(snapshot: RollingSnapshot): string {
   if (rate === undefined || rate <= 0) return '';
   const eta =
     snapshot.projectedExhaustMs !== undefined
-      ? ` · hits ${shortTokens(snapshot.reference)} in ${durationLabel(snapshot.projectedExhaustMs)}`
+      ? ` · plein dans ${durationLabel(snapshot.projectedExhaustMs)}`
       : '';
-  return `Burn: ${shortTokens(Math.round(rate))} tok/min${eta}`;
+  return `Rythme : ${shortTokens(Math.round(rate))} tok/min${eta}`;
 }
 
 function modelMixLine(snapshot: RollingSnapshot): string {
   const mix = snapshot.modelMix;
   if (mix === undefined || mix.length === 0) return '';
-  return `Models: ${formatModelMix(mix)}`;
+  return `Modèles : ${formatModelMix(mix)}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -136,12 +138,12 @@ export function renderHoverMarkdown(data: HoverCardData): vscode.MarkdownString 
 
   const lines: string[] = [];
 
-  lines.push('**Claude Usage**');
+  lines.push('**Claude Compteur**');
   lines.push('');
 
   // --- Session window row ---
   lines.push(
-    `**${session.windowLabel}**: ${commaFormat(session.used)} tokens · ${rollingRowLabel(session.used, session.reference, session.referenceSource)} · ${resetLabel(session, nowMs)}`,
+    `**${session.windowLabel}**: ${commaFormat(session.used)} tokens éq. · ${rollingRowLabel(session.used, session.reference, session.referenceSource)} · ${resetLabel(session, nowMs)}`,
   );
   lines.push(rollingBarImg(session, barStyle));
   const sessionBurnLine = burnRateLine(session);
@@ -152,16 +154,16 @@ export function renderHoverMarkdown(data: HoverCardData): vscode.MarkdownString 
 
   // --- Weekly window row ---
   lines.push(
-    `**${weekly.windowLabel}**: ${commaFormat(weekly.used)} tokens · ${rollingRowLabel(weekly.used, weekly.reference, weekly.referenceSource)} · ${resetLabel(weekly, nowMs)}`,
+    `**${weekly.windowLabel}**: ${commaFormat(weekly.used)} tokens éq. · ${rollingRowLabel(weekly.used, weekly.reference, weekly.referenceSource)} · ${resetLabel(weekly, nowMs)}`,
   );
   lines.push(rollingBarImg(weekly, barStyle));
   const weeklyBurnLine = burnRateLine(weekly);
   if (weeklyBurnLine !== '') lines.push(weeklyBurnLine);
   lines.push('');
 
-  // --- Last hour sparkline ---
+  // --- Dernière heure sparkline ---
   if (sparkline !== undefined) {
-    lines.push('**Last hour**');
+    lines.push('**Dernière heure**');
     lines.push(sparklineImg(sparkline));
     lines.push('');
   }
@@ -169,8 +171,8 @@ export function renderHoverMarkdown(data: HoverCardData): vscode.MarkdownString 
   lines.push('---');
   lines.push('');
 
-  // --- This window ---
-  lines.push('**This window**');
+  // --- Ce dossier ---
+  lines.push('**Ce dossier**');
   if (thisWindow !== undefined) {
     const idTail = thisWindow.sessionId.length > 8
       ? thisWindow.sessionId.slice(-8)
@@ -181,29 +183,29 @@ export function renderHoverMarkdown(data: HoverCardData): vscode.MarkdownString 
     const lastActivityStr = relativeTime(nowMs, thisWindow.lastModified.getTime());
 
     lines.push(`Session: \`${idTail}\``);
-    lines.push(`Cumulative: ${commaFormat(thisWindow.total)} tokens`);
+    lines.push(`Cumul : ${commaFormat(thisWindow.total)} tokens éq.`);
     lines.push(
       `Current context (last turn): ${commaFormat(thisWindow.lastTurnInput)} input · ${commaFormat(thisWindow.lastTurnOutput)} output · cache hit ${cacheRatioStr}`,
     );
-    lines.push(`Last activity: ${lastActivityStr}`);
+    lines.push(`Dernière activité: ${lastActivityStr}`);
   } else {
-    lines.push('No session found for this workspace');
+    lines.push('Aucune session pour ce dossier');
   }
   lines.push('');
 
   lines.push('---');
   lines.push('');
 
-  // --- Recently active sessions ---
-  lines.push('**Recently active sessions** (last 5)');
+  // --- Dernières sessions ---
+  lines.push('**Dernières sessions** (5)');
   if (allSessions.length === 0) {
-    lines.push('No sessions found');
+    lines.push('Aucune session');
   } else {
     const top5 = allSessions.slice(0, 5);
     for (const s of top5) {
       const idTail = s.sessionId.length > 8 ? s.sessionId.slice(-8) : s.sessionId;
       const activityStr = relativeTime(nowMs, s.lastActivityMs);
-      lines.push(`- \`${s.label}\` / \`${idTail}\` — ${commaFormat(s.total)} tokens · ${activityStr}`);
+      lines.push(`- \`${s.label}\` / \`${idTail}\` — ${commaFormat(s.total)} tokens éq. · ${activityStr}`);
     }
   }
 

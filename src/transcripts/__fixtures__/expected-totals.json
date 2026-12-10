@@ -4,7 +4,7 @@
     "output": 1300,
     "cacheCreate": 200,
     "cacheRead": 1800,
-    "total": 4730,
+    "total": 9840,
     "lastTurnInput": 2000,
     "lastTurnOutput": 800
   },
@@ -13,7 +13,7 @@
     "output": 950,
     "cacheCreate": 400,
     "cacheRead": 1000,
-    "total": 3550,
+    "total": 7300,
     "lastTurnInput": 1500,
     "lastTurnOutput": 700
   }

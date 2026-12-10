@@ -1,18 +1,8 @@
-/* Sidebar webview styles for Claude Usage Monitor.
-   The panel HTML is rendered server-side by sidebarView.ts renderUsagePanel
-   and posted as a single { type: 'panel', html } message; these styles target
-   the classes that HTML uses.
-
-   Brand notes (BRAINS Certified Brand & Visual Identity v1.0):
-   - BRAINS Gold #FCC14D is used as a decorative accent only (left border on
-     the title, SVG fills inside the progress bars). It is never used for
-     body text — those rules cover both light and dark grounds.
-   - No italic body text. Muted rows lower opacity instead.
-   - Trust Teal / Incubator Blue are sub-brand markers and are not used here. */
+/* Styles shared by the editor panel and the sidebar view. */
 
 :root {
-  --brains-gold: #FCC14D;
-  --brains-gold-soft: rgba(252, 193, 77, 0.12);
+  --accent: var(--vscode-focusBorder, #4a90d9);
+  --accent-soft: var(--vscode-textBlockQuote-background, transparent);
   --usage-track: #1A1A1A;
 }
 
@@ -29,10 +19,10 @@
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--vscode-foreground);
-  border-left: 3px solid var(--brains-gold);
+  border-left: 3px solid var(--accent);
   background: linear-gradient(
     to right,
-    var(--brains-gold-soft),
+    var(--accent-soft),
     transparent 60%
   );
   border-radius: 2px;
@@ -104,4 +94,46 @@ code {
   display: block;
   width: 100%;
   height: auto;
+}
+
+.gauges {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.gauge {
+  flex: 1;
+  padding: 6px 8px;
+  border: 1px solid var(--vscode-editorWidget-border, #3a3a3a);
+  border-radius: 4px;
+}
+
+.gauge-title,
+.gauge-sub {
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.gauge-value {
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.gauge.warn .gauge-value {
+  color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.gauge.over .gauge-value {
+  color: var(--vscode-editorError-foreground, #f14c4c);
+}
+
+.tips {
+  margin: 4px 0;
+  padding-left: 16px;
+}
+
+.tips li {
+  margin-bottom: 4px;
 }

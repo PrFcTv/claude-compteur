@@ -79,11 +79,11 @@ function makeData(overrides: Partial<HoverCardData> = {}): HoverCardData {
 
 test('renderHoverMarkdown contains all required section headers', () => {
   const md = renderHoverMarkdown(makeData());
-  expect(md.value).toContain('Claude Usage');
+  expect(md.value).toContain('Claude Compteur');
   expect(md.value).toContain('Session (5h)');
   expect(md.value).toContain('Weekly (7d)');
-  expect(md.value).toContain('This window');
-  expect(md.value).toContain('Recently active sessions');
+  expect(md.value).toContain('Ce dossier');
+  expect(md.value).toContain('Dernières sessions');
 });
 
 // ---------------------------------------------------------------------------
@@ -100,7 +100,7 @@ test('row shows soft-reference label when session.limit is null', () => {
     }),
   });
   const md = renderHoverMarkdown(data);
-  expect(md.value).toContain('typical');
+  expect(md.value).toContain('non calibré');
   expect(md.value).toContain('10.0%');
 });
 
@@ -157,7 +157,7 @@ test('all-sessions list caps at 5 even when input has 10 entries', () => {
   const matches = md.value.match(/^- `/gm);
   expect(matches).not.toBeNull();
   expect(matches!.length).toBeLessThanOrEqual(5);
-  expect(md.value).toContain('Last hour');
+  expect(md.value).toContain('Dernière heure');
 });
 
 // ---------------------------------------------------------------------------
@@ -167,18 +167,18 @@ test('all-sessions list caps at 5 even when input has 10 entries', () => {
 test('empty allSessions renders section header without crashing', () => {
   const data = makeData({ allSessions: [] });
   const md = renderHoverMarkdown(data);
-  expect(md.value).toContain('Recently active sessions');
-  expect(md.value).toContain('No sessions found');
+  expect(md.value).toContain('Dernières sessions');
+  expect(md.value).toContain('Aucune session');
 });
 
 // ---------------------------------------------------------------------------
-// Test 8: thisWindow undefined shows "No session found for this workspace"
+// Test 8: thisWindow undefined shows "Aucune session pour ce dossier"
 // ---------------------------------------------------------------------------
 
-test('thisWindow undefined shows "No session found for this workspace"', () => {
+test('thisWindow undefined shows "Aucune session pour ce dossier"', () => {
   const data = makeData({ thisWindow: undefined });
   const md = renderHoverMarkdown(data);
-  expect(md.value).toContain('No session found for this workspace');
+  expect(md.value).toContain('Aucune session pour ce dossier');
 });
 
 // ---------------------------------------------------------------------------
@@ -206,7 +206,7 @@ test('hover card contains img src data:image/svg+xml;base64 for the session bar'
 test('hover card omits Last hour section when sparkline undefined', () => {
   const data = makeData({ sparkline: undefined });
   const md = renderHoverMarkdown(data);
-  expect(md.value).not.toContain('Last hour');
+  expect(md.value).not.toContain('Dernière heure');
 });
 
 test('hover card includes a Burn line with rate + ETA when tokensPerMin > 0', () => {
@@ -217,9 +217,9 @@ test('hover card includes a Burn line with rate + ETA when tokensPerMin > 0', ()
     }),
   });
   const md = renderHoverMarkdown(data);
-  expect(md.value).toContain('Burn:');
+  expect(md.value).toContain('Rythme :');
   expect(md.value).toContain('tok/min');
-  expect(md.value).toContain('hits');
+  expect(md.value).toContain('plein dans');
 });
 
 test('hover card omits the Burn line when tokensPerMin is zero', () => {
@@ -228,7 +228,7 @@ test('hover card omits the Burn line when tokensPerMin is zero', () => {
     weekly: makeWeeklySnapshot({ tokensPerMin: 0 }),
   });
   const md = renderHoverMarkdown(data);
-  expect(md.value).not.toContain('Burn:');
+  expect(md.value).not.toContain('Rythme :');
 });
 
 test('hover card includes a Models line when modelMix is populated', () => {
@@ -241,5 +241,5 @@ test('hover card includes a Models line when modelMix is populated', () => {
     }),
   });
   const md = renderHoverMarkdown(data);
-  expect(md.value).toContain('Models:');
+  expect(md.value).toContain('Modèles :');
 });

@@ -15,22 +15,22 @@ test('returns default when config is empty', () => {
 });
 
 test('returns "sparkline" when user set it', () => {
-  __setConfig('claudeUsageMonitor', 'unconfiguredBarStyle', 'sparkline');
+  __setConfig('claudeCompteur', 'unconfiguredBarStyle', 'sparkline');
   expect(getUnconfiguredBarStyle()).toBe('sparkline');
 });
 
 test('returns "dual-band" when user set it', () => {
-  __setConfig('claudeUsageMonitor', 'unconfiguredBarStyle', 'dual-band');
+  __setConfig('claudeCompteur', 'unconfiguredBarStyle', 'dual-band');
   expect(getUnconfiguredBarStyle()).toBe('dual-band');
 });
 
 test('returns "heatmap" when user set it', () => {
-  __setConfig('claudeUsageMonitor', 'unconfiguredBarStyle', 'heatmap');
+  __setConfig('claudeCompteur', 'unconfiguredBarStyle', 'heatmap');
   expect(getUnconfiguredBarStyle()).toBe('heatmap');
 });
 
 test('returns "progress" when user set it', () => {
-  __setConfig('claudeUsageMonitor', 'unconfiguredBarStyle', 'progress');
+  __setConfig('claudeCompteur', 'unconfiguredBarStyle', 'progress');
   expect(getUnconfiguredBarStyle()).toBe('progress');
 });
 
@@ -39,11 +39,11 @@ test('progress is the current default', () => {
 });
 
 test('returns default when user set an unknown value', () => {
-  __setConfig('claudeUsageMonitor', 'unconfiguredBarStyle', 'fancy');
+  __setConfig('claudeCompteur', 'unconfiguredBarStyle', 'fancy');
   expect(getUnconfiguredBarStyle()).toBe(DEFAULT_UNCONFIGURED_BAR_STYLE);
 });
 
 test('returns default when user set a non-string value', () => {
-  __setConfig('claudeUsageMonitor', 'unconfiguredBarStyle', 42);
+  __setConfig('claudeCompteur', 'unconfiguredBarStyle', 42);
   expect(getUnconfiguredBarStyle()).toBe(DEFAULT_UNCONFIGURED_BAR_STYLE);
 });

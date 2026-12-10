@@ -20,7 +20,7 @@ export const DEFAULT_LIMITS: Limits = {
  * limit. Chosen to line up with Anthropic's public guidance on Pro-plan
  * usage; they read as "this is how full the window usually gets", not as a
  * hard cap. Users who consistently exceed them can set their own limits
- * via `claudeUsageMonitor.limits.sessionTokens` / `weeklyTokens`.
+ * via `claudeCompteur.limits.sessionTokens` / `weeklyTokens`.
  */
 export const DEFAULT_REFERENCE_SESSION_TOKENS = 220_000;
 export const DEFAULT_REFERENCE_WEEKLY_TOKENS = 1_540_000;
@@ -47,8 +47,23 @@ export function resolveReference(
   return { value: fallback, source: 'default' };
 }
 
+/** Reset times read from /usage, as epoch ms; undefined when never calibrated. */
+export function getResetAnchors(): { session: number | undefined; weekly: number | undefined } {
+  const cfg = vscode.workspace.getConfiguration('claudeCompteur');
+  const read = (key: string): number | undefined => {
+    const at = Date.parse(cfg.get<string>(key) ?? '');
+    return Number.isNaN(at) ? undefined : at;
+  };
+  return { session: read('limits.sessionResetAt'), weekly: read('limits.weeklyResetAt') };
+}
+
+export function getEntrypoints(): string[] {
+  const raw = vscode.workspace.getConfiguration('claudeCompteur').get<unknown>('entrypoints');
+  return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : ['claude-vscode'];
+}
+
 export function getLimits(): Limits {
-  const cfg = vscode.workspace.getConfiguration('claudeUsageMonitor');
+  const cfg = vscode.workspace.getConfiguration('claudeCompteur');
 
   const rawSessionTokens = cfg.get<unknown>('limits.sessionTokens');
   const rawWeeklyTokens = cfg.get<unknown>('limits.weeklyTokens');

@@ -35,8 +35,8 @@ test('returns DEFAULT_THRESHOLDS when configuration is empty', () => {
 // ---------------------------------------------------------------------------
 
 test('returns user values when both warningTokens and criticalTokens are valid', () => {
-  __setConfig('claudeUsageMonitor', 'warningTokens', 200000);
-  __setConfig('claudeUsageMonitor', 'criticalTokens', 300000);
+  __setConfig('claudeCompteur', 'warningTokens', 200000);
+  __setConfig('claudeCompteur', 'criticalTokens', 300000);
 
   const result = getThresholds();
   expect(result).toEqual({ warning: 200000, critical: 300000 });
@@ -47,8 +47,8 @@ test('returns user values when both warningTokens and criticalTokens are valid',
 // ---------------------------------------------------------------------------
 
 test('falls back to DEFAULT.warning when warningTokens is -1', () => {
-  __setConfig('claudeUsageMonitor', 'warningTokens', -1);
-  __setConfig('claudeUsageMonitor', 'criticalTokens', 300000);
+  __setConfig('claudeCompteur', 'warningTokens', -1);
+  __setConfig('claudeCompteur', 'criticalTokens', 300000);
 
   const result = getThresholds();
   expect(result.warning).toBe(DEFAULT_THRESHOLDS.warning);
@@ -62,8 +62,8 @@ test('falls back to DEFAULT.warning when warningTokens is -1', () => {
 test('clamps warning to critical when warning > critical and emits exactly one console.warn', () => {
   const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-  __setConfig('claudeUsageMonitor', 'warningTokens', 500000);
-  __setConfig('claudeUsageMonitor', 'criticalTokens', 100000);
+  __setConfig('claudeCompteur', 'warningTokens', 500000);
+  __setConfig('claudeCompteur', 'criticalTokens', 100000);
 
   const result1 = getThresholds();
   expect(result1).toEqual({ warning: 100000, critical: 100000 });
@@ -85,7 +85,7 @@ test('onDidChangeThresholds fires listener for warningTokens change', () => {
   const listener = vi.fn();
   const disposable = onDidChangeThresholds(listener);
 
-  workspace.__fireConfigChange('claudeUsageMonitor.warningTokens');
+  workspace.__fireConfigChange('claudeCompteur.warningTokens');
   expect(listener).toHaveBeenCalledTimes(1);
 
   disposable.dispose();
@@ -95,7 +95,7 @@ test('onDidChangeThresholds fires listener for criticalTokens change', () => {
   const listener = vi.fn();
   const disposable = onDidChangeThresholds(listener);
 
-  workspace.__fireConfigChange('claudeUsageMonitor.criticalTokens');
+  workspace.__fireConfigChange('claudeCompteur.criticalTokens');
   expect(listener).toHaveBeenCalledTimes(1);
 
   disposable.dispose();

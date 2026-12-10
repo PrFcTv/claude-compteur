@@ -63,6 +63,15 @@ export function parseTranscriptLine(line: string): UsageRecord | null {
       cacheRead: extractNumber(u['cache_read_input_tokens']),
     };
 
+    const creation = u['cache_creation'];
+    if (typeof creation === 'object' && creation !== null) {
+      const long = extractNumber((creation as Record<string, unknown>)['ephemeral_1h_input_tokens']);
+      if (long > 0) result.cacheCreate1h = long;
+    }
+    if (typeof record['entrypoint'] === 'string') {
+      result.entrypoint = record['entrypoint'];
+    }
+
     if (timestampMs !== undefined) {
       result.timestampMs = timestampMs;
     }

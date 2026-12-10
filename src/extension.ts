@@ -3,10 +3,15 @@ import * as path from 'path';
 import { TranscriptWatcher } from './transcripts/watcher';
 import { pathToProjectSlug } from './transcripts/slug';
 import { createStatusBar } from './ui/statusBar';
-import { UsageSidebarProvider } from './ui/sidebarView';
+import { UsageSidebarProvider, UsagePanel, PANEL_TYPE } from './ui/sidebarView';
+import { runCalibration } from './ui/calibrate';
+import { sessionSpan, weeklySpan } from './core/windows';
+import { summarize, buildTips } from './core/tips';
 import { getThresholds } from './config/thresholds';
 import {
   getLimits,
+  getResetAnchors,
+  getEntrypoints,
   resolveReference,
   DEFAULT_REFERENCE_SESSION_TOKENS,
   DEFAULT_REFERENCE_WEEKLY_TOKENS,
@@ -25,9 +30,9 @@ import type { SessionTotals, SessionTimeline } from './transcripts/types';
 
 let watcher: TranscriptWatcher | undefined;
 
-/** Derive a display label from a session file path (parent dir = project slug). */
+/** Last segments of the project slug, enough to recognise the folder. */
 function deriveLabel(filePath: string): string {
-  return path.basename(path.dirname(filePath));
+  return path.basename(path.dirname(filePath)).split('-').filter(Boolean).slice(-2).join('-');
 }
 
 /**
@@ -43,7 +48,7 @@ function bucketTokensInWindow(
   bucketCount: number,
   nowMs: number,
 ): number[] {
-  const bucketMs = windowMs / bucketCount;
+  const bucketMs = Math.max(1, windowMs / bucketCount);
   const windowStart = nowMs - windowMs;
   const buckets = new Array<number>(bucketCount).fill(0);
   for (const t of timelines) {
@@ -106,28 +111,6 @@ function buildSparkline(timelines: SessionTimeline[], nowMs: number): Sample[] {
 }
 
 /**
- * Sum of entry.total whose age has exceeded 90% of the window — i.e. tokens
- * that will roll off in the next 10% of the window. Rendered as a "ghost"
- * segment on the leading (oldest) edge of the progress bar so users can see
- * relief coming.
- */
-function rolloffTokensIn(
-  timelines: SessionTimeline[],
-  windowMs: number,
-  nowMs: number,
-): number {
-  const rolloffThreshold = windowMs * 0.9;
-  let total = 0;
-  for (const t of timelines) {
-    for (const e of t.entries) {
-      const age = nowMs - e.timestampMs;
-      if (age >= rolloffThreshold && age <= windowMs) total += e.total;
-    }
-  }
-  return total;
-}
-
-/**
  * Compute the per-window detail used by the no-limit fallback renderers:
  *
  *  - `buckets`: oldest-first bucketed token totals for the heatmap tiles.
@@ -186,9 +169,19 @@ export function activate(context: vscode.ExtensionContext): void {
   async function buildHoverData(): Promise<HoverCardData> {
     const now = Date.now();
     const limits = getLimits();
-    const timelines = await listAllSessions(projectsDir);
-    const sessionMs = limits.sessionWindowHours * 3_600_000;
-    const weeklyMs = limits.weeklyWindowDays * 86_400_000;
+    const sessionPeriod = limits.sessionWindowHours * 3_600_000;
+    const weeklyPeriod = limits.weeklyWindowDays * 86_400_000;
+    const timelines = await listAllSessions(projectsDir, {
+      entrypoints: getEntrypoints(),
+      sinceMs: now - weeklyPeriod - 86_400_000,
+    });
+    const anchors = getResetAnchors();
+    const stamps = timelines.flatMap((t) => t.entries.map((e) => e.timestampMs)).sort((a, b) => a - b);
+    const sessionWindow = sessionSpan(stamps, anchors.session, sessionPeriod, now);
+    const weeklyWindow = weeklySpan(anchors.weekly, weeklyPeriod, now);
+    // Everything below works on "the last N ms": express both windows that way.
+    const sessionMs = now - sessionWindow.start;
+    const weeklyMs = now - weeklyWindow.start;
 
     const allSessions: SessionListItem[] = timelines
       .map((t) => ({
@@ -216,28 +209,26 @@ export function activate(context: vscode.ExtensionContext): void {
     const weeklyUsed = tokensInWindow(timelines, weeklyMs, now);
 
     const session: RollingSnapshot = {
-      windowLabel: `Session (${limits.sessionWindowHours}h)`,
+      windowLabel: `5 heures`,
       used: sessionUsed,
       limit: limits.sessionTokens,
       reference: sessionRef.value,
       referenceSource: sessionRef.source,
-      nextResetAt: nextResetAt(timelines, sessionMs, now),
+      nextResetAt: sessionWindow.reset,
       detail: buildWindowDetail(timelines, sessionMs, sessionBuckets, now),
-      rolloffTokens: rolloffTokensIn(timelines, sessionMs, now),
       tokensPerMin: burn.tokensPerMin,
       projectedExhaustMs: projectExhaustMs(sessionUsed, sessionRef.value, burn.tokensPerMin),
       modelMix: computeModelMix(timelines, sessionMs, now),
     };
 
     const weekly: RollingSnapshot = {
-      windowLabel: `Weekly (${limits.weeklyWindowDays}d)`,
+      windowLabel: `Semaine`,
       used: weeklyUsed,
       limit: limits.weeklyTokens,
       reference: weeklyRef.value,
       referenceSource: weeklyRef.source,
-      nextResetAt: nextResetAt(timelines, weeklyMs, now),
+      nextResetAt: weeklyWindow.reset ?? nextResetAt(timelines, weeklyMs, now),
       detail: buildWindowDetail(timelines, weeklyMs, weeklyBuckets, now),
-      rolloffTokens: rolloffTokensIn(timelines, weeklyMs, now),
       tokensPerMin: burn.tokensPerMin,
       projectedExhaustMs: projectExhaustMs(weeklyUsed, weeklyRef.value, burn.tokensPerMin),
       modelMix: computeModelMix(timelines, weeklyMs, now),
@@ -251,6 +242,7 @@ export function activate(context: vscode.ExtensionContext): void {
       allSessions,
       sparkline: buildSparkline(timelines, now),
       barStyle: getUnconfiguredBarStyle(),
+      tips: buildTips(summarize(timelines, weeklyMs, now)),
     };
   }
 
@@ -259,7 +251,7 @@ export function activate(context: vscode.ExtensionContext): void {
   let cachedHoverData: HoverCardData = {
     nowMs: Date.now(),
     session: {
-      windowLabel: 'Session (5h)',
+      windowLabel: '5 heures',
       used: 0,
       limit: null,
       reference: DEFAULT_REFERENCE_SESSION_TOKENS,
@@ -267,7 +259,7 @@ export function activate(context: vscode.ExtensionContext): void {
       nextResetAt: undefined,
     },
     weekly: {
-      windowLabel: 'Weekly (7d)',
+      windowLabel: 'Semaine',
       used: 0,
       limit: null,
       reference: DEFAULT_REFERENCE_WEEKLY_TOKENS,
@@ -282,15 +274,36 @@ export function activate(context: vscode.ExtensionContext): void {
     return cachedHoverData;
   }
 
-  createStatusBar(context, watcher, () => getThresholds(), getHoverData);
+  const statusBar = createStatusBar(context, getHoverData);
+  const sidebar = new UsageSidebarProvider(context.extensionUri, watcher, getHoverData);
+  const panel = new UsagePanel(context.extensionUri, getHoverData);
 
-  const sidebar = new UsageSidebarProvider(
-    context.extensionUri,
-    watcher,
-    getHoverData,
-  );
+  function render(): void {
+    statusBar.refresh();
+    sidebar.refresh();
+    panel.refresh();
+  }
+
+  // Builds run one at a time: reading transcripts can outlast the refresh tick.
+  let queue: Promise<unknown> = Promise.resolve();
+  function reload(): Promise<HoverCardData> {
+    const next = queue.then(async () => {
+      cachedHoverData = await buildHoverData();
+      render();
+      return cachedHoverData;
+    });
+    queue = next.catch((err) => console.warn('[claude-compteur] refresh failed', err));
+    return next;
+  }
+
   context.subscriptions.push(
-    vscode.window.registerWebviewViewProvider('claudeUsageMonitor.view', sidebar),
+    vscode.window.registerWebviewViewProvider('claudeCompteur.view', sidebar),
+    vscode.window.registerWebviewPanelSerializer(PANEL_TYPE, panel),
+    vscode.commands.registerCommand('claudeCompteur.openPanel', () => panel.open()),
+    vscode.commands.registerCommand('claudeCompteur.calibrate', () => runCalibration(reload)),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration('claudeCompteur')) void reload().catch(() => undefined);
+    }),
   );
 
   const folder = vscode.workspace.workspaceFolders?.[0];
@@ -310,16 +323,15 @@ export function activate(context: vscode.ExtensionContext): void {
       const w = watcher;
       if (w !== undefined) {
         if (w.closed) {
-          console.warn('[claude-usage-monitor] watcher had stopped — restarting');
+          console.warn('[claude-compteur] watcher had stopped — restarting');
           await w.start(undefined, projectSlug);
         } else {
           await w.rescanNow();
         }
       }
-      cachedHoverData = await buildHoverData();
-      sidebar.refresh();
+      await reload();
     } catch (err) {
-      console.warn('[claude-usage-monitor] refresh tick failed', err);
+      console.warn('[claude-compteur] refresh tick failed', err);
     }
   }
   const refreshTimer = setInterval(() => {
@@ -329,12 +341,9 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // Fire one build immediately so the first sidebar paint has real data
   // (including the sparkline) instead of waiting for the first refresh tick.
-  void buildHoverData().then((data) => {
-    cachedHoverData = data;
-    sidebar.refresh();
-  });
+  void reload().catch(() => undefined);
 
-  watcher.on('error', (err) => console.warn('[claude-usage-monitor] watcher error', err));
+  watcher.on('error', (err) => console.warn('[claude-compteur] watcher error', err));
 
   void watcher.start(undefined, projectSlug);
 
@@ -347,11 +356,7 @@ export function activate(context: vscode.ExtensionContext): void {
   watcher.on('change', (totals: SessionTotals) => {
     latestScopedTotals = totals;
 
-    // Refresh cached hover data asynchronously; then push fresh panel to sidebar.
-    void buildHoverData().then((data) => {
-      cachedHoverData = data;
-      sidebar.refresh();
-    });
+    void reload().catch(() => undefined);
 
     maybeNudge({
       totals,

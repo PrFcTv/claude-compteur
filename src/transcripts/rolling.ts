@@ -1,52 +1,99 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { aggregateSessionTimeline } from './aggregator';
-import type { SessionTimeline } from './types';
+import type { SessionTimeline, TimelineEntry } from './types';
+
+export interface ListOptions {
+  /** Keep only requests from these entrypoints; empty or absent keeps all. */
+  entrypoints?: string[];
+  /** Skip files not modified since this time. */
+  sinceMs?: number;
+}
+
+async function jsonlFiles(dir: string): Promise<string[]> {
+  let entries: fs.Dirent[];
+  try {
+    entries = await fs.promises.readdir(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const found: string[] = [];
+  for (const entry of entries) {
+    if (entry.isSymbolicLink() || entry.name.startsWith('.')) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) found.push(...(await jsonlFiles(full)));
+    else if (entry.isFile() && entry.name.endsWith('.jsonl')) found.push(full);
+  }
+  return found;
+}
 
 /**
- * Walk <projectsDir>/<slug>/*.jsonl and return a SessionTimeline for each file.
- * Skips dot-dirs, symlinks, and files that fail to parse.
+ * One SessionTimeline per session under <projectsDir>/<slug>/, subagent
+ * transcripts included. A request copied into several files (resumed
+ * sessions) is counted once.
  */
-export async function listAllSessions(projectsDir: string): Promise<SessionTimeline[]> {
-  const timelines: SessionTimeline[] = [];
+export async function listAllSessions(
+  projectsDir: string,
+  options: ListOptions = {},
+): Promise<SessionTimeline[]> {
+  const { entrypoints = [], sinceMs } = options;
+  const wanted = new Set(entrypoints);
+  const seen = new Set<string>();
+  const sessions = new Map<string, SessionTimeline>();
 
-  let slugEntries: fs.Dirent[];
-  try {
-    slugEntries = await fs.promises.readdir(projectsDir, { withFileTypes: true });
-  } catch {
-    return timelines;
-  }
+  for (const file of (await jsonlFiles(projectsDir)).sort()) {
+    const parts = path.relative(projectsDir, file).split(path.sep);
+    if (parts.length < 2) continue;
+    const [slug, second] = parts;
+    const sessionId = second.replace(/\.jsonl$/, '');
+    const subagent = parts.length > 2;
 
-  for (const slugEntry of slugEntries) {
-    if (slugEntry.isSymbolicLink()) continue;
-    if (!slugEntry.isDirectory()) continue;
-    if (slugEntry.name.startsWith('.')) continue;
-
-    const slugDir = path.join(projectsDir, slugEntry.name);
-
-    let fileEntries: fs.Dirent[];
+    let timeline: SessionTimeline;
     try {
-      fileEntries = await fs.promises.readdir(slugDir, { withFileTypes: true });
+      if (sinceMs !== undefined && (await fs.promises.stat(file)).mtimeMs < sinceMs) continue;
+      timeline = await aggregateSessionTimeline(file);
     } catch {
-      continue;
+      continue; // deleted meanwhile or unreadable
     }
 
-    for (const fileEntry of fileEntries) {
-      if (fileEntry.isSymbolicLink()) continue;
-      if (!fileEntry.isFile()) continue;
-      if (!fileEntry.name.endsWith('.jsonl')) continue;
-
-      const filePath = path.join(slugDir, fileEntry.name);
-      try {
-        const timeline = await aggregateSessionTimeline(filePath);
-        timelines.push(timeline);
-      } catch {
-        // Race-deleted or unreadable — skip silently
+    const kept: TimelineEntry[] = [];
+    for (const e of timeline.entries) {
+      if (wanted.size > 0 && !wanted.has(e.entrypoint ?? '')) continue;
+      if (e.messageId !== undefined) {
+        if (seen.has(e.messageId)) continue;
+        seen.add(e.messageId);
       }
+      kept.push(subagent ? { ...e, subagent: true } : e);
+    }
+    if (kept.length === 0) continue;
+
+    const key = `${slug}/${sessionId}`;
+    let session = sessions.get(key);
+    if (session === undefined) {
+      const filePath = path.join(projectsDir, slug, `${sessionId}.jsonl`);
+      session = {
+        sessionId,
+        filePath,
+        entries: [],
+        cumulative: {
+          sessionId, filePath, input: 0, output: 0, cacheCreate: 0, cacheRead: 0, total: 0,
+          lastModified: timeline.cumulative.lastModified, lastTurnInput: 0, lastTurnOutput: 0,
+        },
+      };
+      sessions.set(key, session);
+    }
+    for (const e of kept) {
+      session.entries.push(e);
+      session.cumulative.input += e.input;
+      session.cumulative.output += e.output;
+      session.cumulative.cacheCreate += e.cacheCreate;
+      session.cumulative.cacheRead += e.cacheRead;
+      session.cumulative.total += e.total;
     }
   }
 
-  return timelines;
+  for (const s of sessions.values()) s.entries.sort((x, y) => x.timestampMs - y.timestampMs);
+  return [...sessions.values()];
 }
 
 /**

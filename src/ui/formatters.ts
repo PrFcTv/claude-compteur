@@ -84,8 +84,5 @@ export function rollingRowLabel(
   const pct = (used / reference) * 100;
   const pctStr = used > reference ? '>100%' : `${pct.toFixed(1)}%`;
   const refStr = shortTokens(reference);
-  const suffix = source === 'default' ? 'typical' : '';
-  return suffix.length > 0
-    ? `${pctStr} of ${refStr} ${suffix}`
-    : `${pctStr} of ${refStr}`;
+  return source === 'default' ? 'non calibré' : `${pctStr} sur ${refStr}`;
 }
