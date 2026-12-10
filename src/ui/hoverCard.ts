@@ -15,6 +15,7 @@ import { formatModelMix } from './modelMix';
 import { renderUnconfiguredBar } from './barRenderer';
 import { renderSparklineSvg } from './svg';
 import type { Sample } from './svg';
+import type { AutoView } from '../auto';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -89,6 +90,8 @@ export interface HoverCardData {
   barStyle?: UnconfiguredBarStyle;
   /** Advice drawn from the weekly window. */
   tips?: string[];
+  /** Account-wide figures from /usage, when available. */
+  auto?: AutoView;
 }
 
 // ---------------------------------------------------------------------------

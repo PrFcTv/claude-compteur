@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import type { HoverCardData, RollingSnapshot } from './hoverCard';
 import { renderHoverMarkdown } from './hoverCard';
+import { shareText } from './gauges';
 
 // ---------------------------------------------------------------------------
 // Public interfaces
@@ -35,10 +36,16 @@ function share(label: string, s: RollingSnapshot): { text: string; ratio: number
 /** Apply text, color state, and tooltip to the status bar item. */
 function update(item: vscode.StatusBarItem, data: HoverCardData): void {
   const parts = [share('5h', data.session), share('sem.', data.weekly)].filter((p) => p !== undefined);
-  item.text =
+  const week = data.auto?.enabled === true ? data.auto.week : undefined;
+  if (week !== undefined) {
+    item.text = `$(pulse) Claude VS Code ${shareText(week)} · compte ${week.account} %`;
+    parts.splice(0, parts.length, { text: '', ratio: week.account / 100 });
+  } else {
+    item.text =
     parts.length > 0
       ? `$(pulse) Claude ${parts.map((p) => p.text).join(' · ')}`
-      : `$(pulse) Claude ${format(data.session.used)} (à calibrer)`;
+      : `$(pulse) Claude ${format(data.session.used)} (${data.auto?.enabled === true ? 'lecture…' : 'à activer'})`;
+  }
 
   const ratio = Math.max(0, ...parts.map((p) => p.ratio));
   if (ratio >= 1) {

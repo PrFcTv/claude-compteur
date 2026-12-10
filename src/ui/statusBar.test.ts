@@ -22,7 +22,7 @@ test('shows both percentages once calibrated', () => {
 });
 
 test('asks for calibration without limits', () => {
-  expect(run(snapshot(12_000, null), snapshot(0, null)).text).toBe('$(pulse) Claude 12.0k (à calibrer)');
+  expect(run(snapshot(12_000, null), snapshot(0, null)).text).toBe('$(pulse) Claude 12.0k (à activer)');
 });
 
 test('warns from 80 % and turns red from 100 %', () => {
@@ -33,4 +33,11 @@ test('warns from 80 % and turns red from 100 %', () => {
 test('format abbreviates large counts', () => {
   expect(_test.format(999)).toBe('999');
   expect(_test.format(1_500_000)).toBe('1.5M');
+});
+
+test('shows the VS Code share next to the account figure in automatic mode', () => {
+  const item = { text: '', backgroundColor: undefined as unknown, tooltip: undefined as unknown };
+  const week = { account: 79, vscode: 31, exact: true, coverage: 25, reset: undefined };
+  _test.update(item as never, { session: snapshot(1, null), weekly: snapshot(1, null), thisWindow: undefined, allSessions: [], nowMs: 0, auto: { enabled: true, week } });
+  expect(item.text).toBe('$(pulse) Claude VS Code ≈ 31 % · compte 79 %');
 });

@@ -2,7 +2,7 @@
   "name": "claude-compteur",
   "displayName": "Claude Compteur",
   "description": "Compteur local de la consommation Claude Code de VS Code sur ce PC. Aucun réseau, aucun jeton lu.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "PrFcTv",
   "license": "MIT",
   "categories": [
@@ -41,6 +41,18 @@
       {
         "command": "claudeCompteur.calibrate",
         "title": "Claude Compteur : calibrer avec /usage"
+      },
+      {
+        "command": "claudeCompteur.activate",
+        "title": "Claude Compteur : activer le suivi automatique"
+      },
+      {
+        "command": "claudeCompteur.deactivate",
+        "title": "Claude Compteur : désactiver le suivi automatique"
+      },
+      {
+        "command": "claudeCompteur.refresh",
+        "title": "Claude Compteur : actualiser maintenant"
       }
     ],
     "viewsContainers": {
@@ -187,6 +199,19 @@
           ],
           "default": null,
           "description": "Une heure de remise à zéro hebdomadaire lue dans /usage (ISO 8601). Rempli par la calibration."
+        },
+        "claudeCompteur.auto.enabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "application",
+          "description": "Suivi automatique : lance la commande officielle /usage de Claude Code (sans consommer de quota)."
+        },
+        "claudeCompteur.auto.intervalMinutes": {
+          "type": "integer",
+          "minimum": 2,
+          "default": 5,
+          "scope": "application",
+          "description": "Minutes entre deux lectures de /usage quand vous travaillez (30 sinon)."
         }
       }
     }

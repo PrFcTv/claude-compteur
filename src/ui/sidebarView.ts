@@ -13,6 +13,7 @@ import { formatModelMix } from './modelMix';
 import type { RollingSnapshot } from './hoverCard';
 import { renderSparklineSvg } from './svg';
 import { renderUnconfiguredBar } from './barRenderer';
+import { gaugesHtml } from './gauges';
 
 function escape(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -32,19 +33,6 @@ function modelMixHtml(snapshot: RollingSnapshot): string {
   const mix = snapshot.modelMix;
   if (mix === undefined || mix.length === 0) return '';
   return `<div class="panel-row muted"><span class="label">Modèles</span><span class="value">${escape(formatModelMix(mix))}</span></div>`;
-}
-
-function gauge(title: string, s: RollingSnapshot, nowMs: number): string {
-  const calibrated = s.referenceSource === 'configured' && s.reference > 0;
-  const percent = calibrated ? Math.round((s.used / s.reference) * 100) : undefined;
-  const level = percent === undefined ? '' : percent >= 100 ? ' over' : percent >= 80 ? ' warn' : '';
-  const reset =
-    s.nextResetAt !== undefined ? `remise à zéro dans ${countdownFormat(s.nextResetAt - nowMs)}` : '';
-  return `<div class="gauge${level}">
-    <div class="gauge-title">${title}</div>
-    <div class="gauge-value">${percent === undefined ? '—' : `${percent} %`}</div>
-    <div class="gauge-sub">${percent === undefined ? 'à calibrer' : escape(reset)}</div>
-  </div>`;
 }
 
 function tipsHtml(tips: string[] | undefined): string {
@@ -118,8 +106,7 @@ export function renderUsagePanel(data: HoverCardData): string {
   return `
 <div class="usage-panel">
   <h3 class="panel-title">Claude Compteur</h3>
-  <div class="gauges">${gauge('5 heures', session, nowMs)}${gauge('Semaine', weekly, nowMs)}</div>
-  <div class="panel-row muted">VS Code sur ce PC, estimation · <a href="command:claudeCompteur.calibrate">calibrer</a></div>
+  ${gaugesHtml(data)}
   <hr>
   ${tipsHtml(data.tips)}
 
@@ -213,7 +200,12 @@ export class UsageSidebarProvider implements vscode.WebviewViewProvider {
 function webviewOptions(extensionUri: vscode.Uri): vscode.WebviewOptions {
   return {
     enableScripts: true,
-    enableCommandUris: ['claudeCompteur.calibrate'],
+    enableCommandUris: [
+      'claudeCompteur.calibrate',
+      'claudeCompteur.activate',
+      'claudeCompteur.deactivate',
+      'claudeCompteur.refresh',
+    ],
     localResourceRoots: [vscode.Uri.joinPath(extensionUri, 'dist', 'webview')],
   };
 }

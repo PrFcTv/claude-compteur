@@ -137,3 +137,25 @@ code {
 .tips li {
   margin-bottom: 4px;
 }
+
+a.button {
+  display: block;
+  margin: 8px 0 4px;
+  padding: 6px 10px;
+  text-align: center;
+  text-decoration: none;
+  border-radius: 4px;
+  background: var(--vscode-button-background);
+  color: var(--vscode-button-foreground);
+}
+
+.note {
+  font-size: 11px;
+  opacity: 0.75;
+  margin-bottom: 4px;
+}
+
+.note.error {
+  opacity: 1;
+  color: var(--vscode-editorError-foreground, #f14c4c);
+}

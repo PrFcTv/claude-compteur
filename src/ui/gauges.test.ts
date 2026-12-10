@@ -1,0 +1,29 @@
+import { test, expect } from 'vitest';
+import { gaugesHtml } from './gauges';
+import type { HoverCardData, RollingSnapshot } from './hoverCard';
+
+const snap: RollingSnapshot = { windowLabel: 'x', used: 1000, limit: null, reference: 1, referenceSource: 'default', nextResetAt: undefined };
+const data = (auto: HoverCardData['auto']): HoverCardData => ({ session: snap, weekly: snap, thisWindow: undefined, allSessions: [], nowMs: 0, auto });
+const week = { account: 79, vscode: 79, exact: false, coverage: 0, reset: 3_600_000 };
+
+test('offers one-click activation while automatic tracking is off', () => {
+  const html = gaugesHtml(data({ enabled: false }));
+  expect(html).toContain('command:claudeCompteur.activate');
+  expect(html).not.toContain('Compte entier');
+});
+
+test('shows an upper bound until something was measured', () => {
+  const html = gaugesHtml(data({ enabled: true, week }));
+  expect(html).toContain('≤ 79 %');
+  expect(html).not.toContain('hors de ce VS Code');
+});
+
+test('splits the account between here and elsewhere once measured', () => {
+  const html = gaugesHtml(data({ enabled: true, week: { ...week, vscode: 31, exact: true, coverage: 25 } }));
+  expect(html).toContain('≈ 31 %');
+  expect(html).toContain('≈ 48 %');
+});
+
+test('escapes the error message', () => {
+  expect(gaugesHtml(data({ enabled: true, error: '<x>' }))).toContain('&lt;x&gt;');
+});

@@ -5,6 +5,7 @@ import { pathToProjectSlug } from './transcripts/slug';
 import { createStatusBar } from './ui/statusBar';
 import { UsageSidebarProvider, UsagePanel, PANEL_TYPE } from './ui/sidebarView';
 import { runCalibration } from './ui/calibrate';
+import { AccountTracker } from './auto';
 import { sessionSpan, weeklySpan } from './core/windows';
 import { summarize, buildTips } from './core/tips';
 import { getThresholds } from './config/thresholds';
@@ -166,16 +167,23 @@ export function activate(context: vscode.ExtensionContext): void {
   const projectsDir = defaultProjectsDir();
   let latestScopedTotals: SessionTotals | undefined;
 
+  function loadTimelines(): Promise<SessionTimeline[]> {
+    return listAllSessions(projectsDir, {
+      entrypoints: getEntrypoints(),
+      sinceMs: Date.now() - getLimits().weeklyWindowDays * 86_400_000 - 86_400_000,
+    });
+  }
+  const tracker = new AccountTracker(context.globalStorageUri.fsPath, loadTimelines);
+
   async function buildHoverData(): Promise<HoverCardData> {
     const now = Date.now();
     const limits = getLimits();
     const sessionPeriod = limits.sessionWindowHours * 3_600_000;
     const weeklyPeriod = limits.weeklyWindowDays * 86_400_000;
-    const timelines = await listAllSessions(projectsDir, {
-      entrypoints: getEntrypoints(),
-      sinceMs: now - weeklyPeriod - 86_400_000,
-    });
-    const anchors = getResetAnchors();
+    const timelines = await loadTimelines();
+    const manual = getResetAnchors();
+    const account = tracker.enabled ? tracker.anchors() : { session: undefined, weekly: undefined };
+    const anchors = { session: account.session ?? manual.session, weekly: account.weekly ?? manual.weekly };
     const stamps = timelines.flatMap((t) => t.entries.map((e) => e.timestampMs)).sort((a, b) => a - b);
     const sessionWindow = sessionSpan(stamps, anchors.session, sessionPeriod, now);
     const weeklyWindow = weeklySpan(anchors.weekly, weeklyPeriod, now);
@@ -242,6 +250,7 @@ export function activate(context: vscode.ExtensionContext): void {
       allSessions,
       sparkline: buildSparkline(timelines, now),
       barStyle: getUnconfiguredBarStyle(),
+      auto: tracker.view(limits.weeklyTokens, limits.sessionTokens),
       tips: buildTips(summarize(timelines, weeklyMs, now)),
     };
   }
@@ -296,7 +305,21 @@ export function activate(context: vscode.ExtensionContext): void {
     return next;
   }
 
+  async function poll(force = false): Promise<void> {
+    if (await tracker.poll(force)) await reload();
+  }
+  async function setAuto(enabled: boolean): Promise<void> {
+    await vscode.workspace
+      .getConfiguration('claudeCompteur')
+      .update('auto.enabled', enabled, vscode.ConfigurationTarget.Global);
+    await reload();
+    await poll(true);
+  }
+
   context.subscriptions.push(
+    vscode.commands.registerCommand('claudeCompteur.activate', () => setAuto(true)),
+    vscode.commands.registerCommand('claudeCompteur.deactivate', () => setAuto(false)),
+    vscode.commands.registerCommand('claudeCompteur.refresh', () => poll(true)),
     vscode.window.registerWebviewViewProvider('claudeCompteur.view', sidebar),
     vscode.window.registerWebviewPanelSerializer(PANEL_TYPE, panel),
     vscode.commands.registerCommand('claudeCompteur.openPanel', () => panel.open()),
@@ -330,6 +353,7 @@ export function activate(context: vscode.ExtensionContext): void {
         }
       }
       await reload();
+      await poll();
     } catch (err) {
       console.warn('[claude-compteur] refresh tick failed', err);
     }
@@ -341,7 +365,9 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // Fire one build immediately so the first sidebar paint has real data
   // (including the sparkline) instead of waiting for the first refresh tick.
-  void reload().catch(() => undefined);
+  void reload()
+    .then(() => poll())
+    .catch(() => undefined);
 
   watcher.on('error', (err) => console.warn('[claude-compteur] watcher error', err));
 
