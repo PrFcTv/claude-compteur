@@ -11,7 +11,7 @@ Un petit panneau VS Code qui suit la consommation de **Claude Code dans VS Code,
 ```bash
 npm ci
 npm run package
-code --install-extension claude-compteur-0.3.0.vsix
+code --install-extension claude-compteur-0.4.0.vsix
 ```
 
 Puis rechargez la fenêtre VS Code et lancez la commande **Claude Compteur : ouvrir le panneau** (ou cliquez sur « Claude » dans la barre d'état).
@@ -22,10 +22,21 @@ Pour le mettre en haut à droite : glissez l'onglet vers le haut du groupe de dr
 
 Cliquez sur **Activer le suivi automatique** dans le panneau. L'extension lance alors, toutes les quelques minutes, la commande officielle `claude -p "/usage"` : elle ne consomme pas de quota, c'est Claude Code qui s'authentifie (aucun jeton n'est lu ici), et c'est le seul accès réseau, fait par Claude Code lui-même. Le panneau affiche le pourcentage du compte entier, la part estimée de ce VS Code, et repart de zéro à chaque remise à zéro.
 
-**Comment la part VS Code est calculée.** C'est la consommation locale de VS Code divisée par ce que « vaut » 1 % du quota. Cette valeur dépend de l'abonnement, pas de la semaine : une fois mesurée, l'usage ailleurs ne change plus votre part.
+**Comment la part VS Code est calculée.** C'est la consommation locale de VS Code, convertie en dollars au tarif API, divisée par ce que vaut une semaine d'abonnement. Aucun test à faire.
 
-- **Mesure propre** (précis, `≈`) : cliquez sur *Lancer une mesure propre*, utilisez Claude uniquement dans le VS Code de ce PC jusqu'à environ 10 points de plus, puis *Terminer*. À faire une fois.
-- **Sans mesure propre** (`≤`) : l'extension retient l'intervalle où 1 % a valu le plus. Un usage ailleurs ne fait que le faire paraître moins cher, la part affichée est donc un maximum (si la pondération des modèles est juste).
+Anthropic ne publie aucun chiffre. La valeur par défaut est la **médiane de mesures publiées par des tiers**, pour Max 20x (renommé *Ultra* le 30 octobre 2026) :
+
+| Source | Période (2026) | Semaine, en $ API | Base |
+|---|---|---|---|
+| [Wokey](https://wokey.ai/claude-max-limits) | 30 nov. – 7 déc. | 1 590 | 115 comptes derrière leur passerelle |
+| [FinOpsLLM](https://finopsllm.com/research/claude-max-20x-vs-5x-weekly-limit) | août, ramené au barème actuel | 1 860 | 1 utilisateur |
+| [MulletIQ](https://mulletiq.com/blog/claude-max-20x-vs-5x) | 14 – 27 nov. | ≥ 2 270 (**retenu**) | 2 comptes |
+| MulletIQ, même page | 27 sept. – 19 oct. | 2 494 | 1 compte, 485 intervalles |
+| [SemiAnalysis, repris par XiaoHu](https://xiaohu.ai/en/article/anthropic-subscription-value/) | publié le 5 oct. | ≈ 2 700 | paliers contrôlés |
+
+La fourchette affichée va de 1 590 à 2 700 $, resserrée par votre propre historique : si une de vos quatre dernières semaines a déjà tenu plus, le quota vaut au moins autant. Pour un autre abonnement, changez les réglages `claudeCompteur.reference.*`.
+
+Les commandes **mesure propre** restent disponibles (facultatives) pour remplacer ces chiffres par une mesure de votre compte.
 
 ## Calibration manuelle (sans suivi automatique)
 

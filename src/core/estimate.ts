@@ -33,13 +33,22 @@ export interface Learned {
   clean?: Measure;
   /** Units per percent from a manual calibration. */
   manual?: number;
+  /** Units per percent proven by a past week of local usage. */
+  floor?: number;
+  /** Units per percent from published measurements. */
+  reference?: { min: number; mid: number; max: number };
 }
 
 export interface Estimate {
   account: number;
   /** Share of the window used here; a maximum while !exact. */
   vscode: number;
+  /** Plausible range around `vscode`. */
+  low: number;
+  high: number;
+  /** False when `vscode` is only a maximum. */
   exact: boolean;
+  basis: 'clean' | 'manual' | 'reference' | 'bound';
   points: number;
 }
 
@@ -80,11 +89,29 @@ export function cleanMeasure(from: Reading, to: Reading): Measure | undefined {
 }
 
 export function estimate(now: Reading, learned: Learned): Estimate {
-  const { auto, clean, manual } = learned;
-  const certified = clean ?? (manual === undefined ? undefined : { perPercent: manual, points: 0 });
-  // A higher bound proves the certified value was measured with outside usage.
-  const used = higher(certified, auto);
-  const vscode =
-    used === undefined ? (now.here > 0 ? now.percent : 0) : Math.min(now.percent, now.here / used.perPercent);
-  return { account: now.percent, vscode, exact: certified !== undefined, points: used?.points ?? 0 };
+  const { auto, clean, manual, reference, floor = 0 } = learned;
+  // No value of 1 % can be below what was actually observed.
+  const lower = Math.max(auto?.perPercent ?? 0, floor);
+  const share = (perPercent: number): number =>
+    perPercent > 0 ? Math.min(now.percent, now.here / perPercent) : now.here > 0 ? now.percent : 0;
+  const result = (basis: Estimate['basis'], mid: number, min = mid, max = mid): Estimate => ({
+    account: now.percent,
+    vscode: share(mid),
+    low: share(max),
+    high: share(min),
+    exact: basis !== 'bound',
+    basis,
+    points: auto?.points ?? 0,
+  });
+
+  const certified = clean?.perPercent ?? manual;
+  if (certified !== undefined) {
+    return result(clean === undefined ? 'manual' : 'clean', Math.max(certified, lower));
+  }
+  if (reference !== undefined) {
+    const min = Math.max(reference.min, lower);
+    const max = Math.max(reference.max, min);
+    return result('reference', Math.min(Math.max(reference.mid, min), max), min, max);
+  }
+  return result('bound', lower);
 }

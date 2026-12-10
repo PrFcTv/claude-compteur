@@ -7,6 +7,13 @@ export function shareText(w: WindowView): string {
   return `${w.exact ? '≈' : '≤'} ${Math.round(w.vscode)} %`;
 }
 
+const BASIS: Record<WindowView['basis'], string> = {
+  clean: 'votre mesure propre',
+  manual: 'votre calibration',
+  reference: 'mesures publiées',
+  bound: 'maximum observé',
+}
+
 function box(title: string, value: string, sub: string, percent: number | undefined): string {
   const level = percent === undefined ? '' : percent >= 100 ? ' over' : percent >= 80 ? ' warn' : '';
   return `<div class="gauge${level}">
@@ -38,47 +45,46 @@ function link(command: string, label: string): string {
 
 function accountRows(auto: AutoView): string {
   const week = auto.week;
+  if (week === undefined) return '';
   const rows: string[] = [];
-  if (week !== undefined) {
-    rows.push(row('Compte entier, semaine', `${week.account} %`));
-    const elsewhere = Math.round(week.account - week.vscode);
-    if (week.exact) rows.push(row('dont hors de ce VS Code', `≈ ${elsewhere} %`));
-    else if (elsewhere > 0) rows.push(row('dont hors de ce VS Code', `au moins ${elsewhere} %`));
-    if (auto.fable !== undefined) rows.push(row('Limite Fable (compte)', `${auto.fable} %`));
+  const elsewhere = Math.round(week.account - week.vscode);
+  if (week.exact) rows.push(row('Hors de ce VS Code', `≈ ${elsewhere} %`));
+  else if (elsewhere > 0) rows.push(row('Hors de ce VS Code', `au moins ${elsewhere} %`));
+  if (Math.round(week.high) > Math.round(week.low)) {
+    rows.push(row('Fourchette VS Code', `${Math.round(week.low)} à ${Math.round(week.high)} %`));
   }
+  if (auto.fable !== undefined) rows.push(row('Limite Fable (compte)', `${auto.fable} %`));
+  rows.push(row('Calculé avec', BASIS[week.basis]));
   return rows.join('\n');
 }
 
 function measureHtml(auto: AutoView): string {
-  if (auto.week === undefined) return '';
-  if (auto.measuring !== undefined) {
-    return [
-      `<div class="note">Mesure propre en cours : +${auto.measuring} points (visez 10). N'utilisez le compte que dans ce VS Code.</div>`,
-      link('measureStop', 'Terminer la mesure'),
-      '<div class="note"><a href="command:claudeCompteur.measureCancel">annuler la mesure</a></div>',
-    ].join('\n');
-  }
-  if (auto.week.exact) {
-    return '<div class="note">Part mesurée : l\'usage ailleurs ne la gonfle pas. <a href="command:claudeCompteur.measureStart">remesurer</a></div>';
-  }
+  if (auto.measuring === undefined) return '';
   return [
-    '<div class="note">Pour l\'instant, c\'est un maximum. Une mesure propre, une seule fois, le rend précis.</div>',
-    link('measureStart', 'Lancer une mesure propre'),
+    `<div class="note">Mesure propre en cours : +${auto.measuring} points (visez 10). N'utilisez le compte que dans ce VS Code.</div>`,
+    link('measureStop', 'Terminer la mesure'),
+    '<div class="note"><a href="command:claudeCompteur.measureCancel">annuler la mesure</a></div>',
   ].join('\n');
 }
 
 export function gaugesHtml(data: HoverCardData): string {
   const { session, weekly, nowMs, auto } = data;
   const live = auto?.enabled === true;
-  const figure = (title: string, w: WindowView | undefined, s: RollingSnapshot): string =>
-    live && w !== undefined
-      ? box(title, shareText(w), resetText(w.reset, nowMs), w.account)
-      : manualGauge(title, s, nowMs);
+  const week = live ? auto.week : undefined;
+  // Once /usage has answered, show the account next to VS Code. The 5-hour
+  // window only appears for accounts that still have one.
+  const boxes =
+    week === undefined
+      ? [manualGauge('5 heures', session, nowMs), manualGauge('Semaine', weekly, nowMs)]
+      : [
+          box('VS Code (ce PC)', shareText(week), 'de la semaine', undefined),
+          box('Compte entier', `${week.account} %`, resetText(week.reset, nowMs), week.account),
+          ...(auto?.session
+            ? [box('5 heures', shareText(auto.session), resetText(auto.session.reset, nowMs), auto.session.account)]
+            : []),
+        ];
 
-  const parts = [
-    `<div class="gauges">${figure('5 heures', auto?.session, session)}${figure('Semaine', auto?.week, weekly)}</div>`,
-    '<div class="panel-row muted">VS Code sur ce PC</div>',
-  ];
+  const parts = [`<div class="gauges">${boxes.join('')}</div>`];
   if (auto !== undefined && !live) {
     parts.push(
       '<a class="button" href="command:claudeCompteur.activate">Activer le suivi automatique</a>',

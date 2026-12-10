@@ -4,7 +4,7 @@ import type { HoverCardData, RollingSnapshot } from './hoverCard';
 
 const snap: RollingSnapshot = { windowLabel: 'x', used: 1000, limit: null, reference: 1, referenceSource: 'default', nextResetAt: undefined };
 const data = (auto: HoverCardData['auto']): HoverCardData => ({ session: snap, weekly: snap, thisWindow: undefined, allSessions: [], nowMs: 0, auto });
-const week = { account: 79, vscode: 79, exact: false, points: 0, reset: 3_600_000 };
+const week = { account: 79, vscode: 79, low: 79, high: 79, exact: false, basis: 'bound' as const, points: 0, reset: 3_600_000 };
 
 test('offers one-click activation while automatic tracking is off', () => {
   const html = gaugesHtml(data({ enabled: false }));
@@ -15,14 +15,17 @@ test('offers one-click activation while automatic tracking is off', () => {
 test('shows an upper bound until something was measured', () => {
   const html = gaugesHtml(data({ enabled: true, week }));
   expect(html).toContain('≤ 79 %');
-  expect(html).not.toContain('hors de ce VS Code');
-  expect(html).toContain('command:claudeCompteur.measureStart');
+  expect(html).not.toContain('Hors de ce VS Code');
+  expect(html).not.toContain('measureStart');
 });
 
 test('splits the account between here and elsewhere once measured', () => {
-  const html = gaugesHtml(data({ enabled: true, week: { ...week, vscode: 31, exact: true, points: 25 } }));
+  const html = gaugesHtml(data({ enabled: true, week: { ...week, vscode: 31, low: 26, high: 36, exact: true, basis: 'reference', points: 25 } }));
   expect(html).toContain('≈ 31 %');
   expect(html).toContain('≈ 48 %');
+  expect(html).toContain('26 à 36 %');
+  expect(html).toContain('mesures publiées');
+  expect(html).not.toContain('5 heures');
 });
 
 test('escapes the error message', () => {

@@ -2,7 +2,7 @@
   "name": "claude-compteur",
   "displayName": "Claude Compteur",
   "description": "Compteur local de la consommation Claude Code de VS Code sur ce PC. Aucun réseau, aucun jeton lu.",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "PrFcTv",
   "license": "MIT",
   "categories": [
@@ -224,6 +224,27 @@
           "default": 5,
           "scope": "application",
           "description": "Minutes entre deux lectures de /usage quand vous travaillez (30 sinon)."
+        },
+        "claudeCompteur.reference.weeklyUsd": {
+          "type": "number",
+          "minimum": 0,
+          "default": 2270,
+          "scope": "application",
+          "description": "Valeur centrale de ce que vaut une semaine d'abonnement, en dollars au tarif API (défaut : Max 20x / Ultra, mesures publiées). 0 sur la valeur centrale : ne pas s'en servir."
+        },
+        "claudeCompteur.reference.weeklyUsdMin": {
+          "type": "number",
+          "minimum": 0,
+          "default": 1590,
+          "scope": "application",
+          "description": "Bas de la fourchette de ce que vaut une semaine d'abonnement, en dollars au tarif API (défaut : Max 20x / Ultra, mesures publiées). 0 sur la valeur centrale : ne pas s'en servir."
+        },
+        "claudeCompteur.reference.weeklyUsdMax": {
+          "type": "number",
+          "minimum": 0,
+          "default": 2700,
+          "scope": "application",
+          "description": "Haut de la fourchette de ce que vaut une semaine d'abonnement, en dollars au tarif API (défaut : Max 20x / Ultra, mesures publiées). 0 sur la valeur centrale : ne pas s'en servir."
         }
       }
     }

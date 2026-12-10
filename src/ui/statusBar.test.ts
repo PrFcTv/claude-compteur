@@ -37,7 +37,7 @@ test('format abbreviates large counts', () => {
 
 test('shows the VS Code share next to the account figure in automatic mode', () => {
   const item = { text: '', backgroundColor: undefined as unknown, tooltip: undefined as unknown };
-  const week = { account: 79, vscode: 31, exact: true, points: 25, reset: undefined };
+  const week = { account: 79, vscode: 31, low: 31, high: 31, exact: true, basis: 'reference' as const, points: 25, reset: undefined };
   _test.update(item as never, { session: snapshot(1, null), weekly: snapshot(1, null), thisWindow: undefined, allSessions: [], nowMs: 0, auto: { enabled: true, week } });
   expect(item.text).toBe('$(pulse) Claude VS Code ≈ 31 % · compte 79 %');
 });

@@ -5,6 +5,7 @@ import * as path from 'path';
 import { execFile } from 'child_process';
 import { parseUsage, type AccountUsage, type UsageLine } from './core/usage';
 import { estimate, bestBound, cleanMeasure, higher, type Estimate, type Learned, type Reading } from './core/estimate';
+import { PUBLISHED_WEEKLY_USD, unitsPerPercent } from './core/reference';
 import type { SessionTimeline } from './transcripts/types';
 import { getEntrypoints } from './config/limits';
 
@@ -13,6 +14,7 @@ const WEEK_MS = 7 * 86_400_000;
 const KEEP_MS = 6 * WEEK_MS;
 const IDLE_MS = 30 * 60_000;
 const MAX_READINGS = 3000;
+const PAST_WEEKS = 4;
 
 export interface WindowView extends Estimate {
   reset: number | undefined;
@@ -38,6 +40,8 @@ interface Store {
   learned: { week: Learned; session: Learned };
   /** Reading the clean measure in progress started from. */
   measure?: Reading;
+  /** Best past week on this computer, computed once per window. */
+  floor?: { reset: number; perPercent: number };
 }
 
 const empty = (): Store => ({ week: [], session: [], learned: { week: {}, session: {} } });
@@ -86,6 +90,31 @@ function unitsSince(timelines: SessionTimeline[], start: number, now: number): {
   return { units, here };
 }
 
+/** Published value of 1 % of the week, overridable in the settings; 0 turns it off. */
+function publishedReference(): Learned['reference'] {
+  const usd = (key: string, fallback: number): number => config().get<number>(`reference.${key}`) ?? fallback;
+  const mid = usd('weeklyUsd', PUBLISHED_WEEKLY_USD.mid);
+  if (mid <= 0) return undefined;
+  return {
+    min: unitsPerPercent(usd('weeklyUsdMin', PUBLISHED_WEEKLY_USD.min)),
+    mid: unitsPerPercent(mid),
+    max: unitsPerPercent(usd('weeklyUsdMax', PUBLISHED_WEEKLY_USD.max)),
+  };
+}
+
+/**
+ * The most a past week held on this computer: the quota is at least that big
+ * (unless extra usage was paid for).
+ */
+function pastWeeksFloor(timelines: SessionTimeline[], reset: number): number {
+  let best = 0;
+  for (let k = 1; k <= PAST_WEEKS; k++) {
+    const end = reset - k * WEEK_MS;
+    best = Math.max(best, unitsSince(timelines, end - WEEK_MS, end).units);
+  }
+  return best / 100;
+}
+
 /** Polls /usage and keeps the readings the estimate is learnt from. */
 export class AccountTracker {
   private readonly file: string;
@@ -96,7 +125,7 @@ export class AccountTracker {
 
   constructor(
     storageDir: string,
-    private readonly loadTimelines: () => Promise<SessionTimeline[]>,
+    private readonly loadTimelines: (sinceMs?: number) => Promise<SessionTimeline[]>,
   ) {
     this.file = path.join(storageDir, 'readings.json');
     this._load();
@@ -148,7 +177,14 @@ export class AccountTracker {
       const e = estimate(last, { ...known, ...(manual !== null && { manual: manual / 100 }) });
       return { ...e, reset: line.reset };
     };
-    const week = window(usage?.week, this._store.week, learned.week, manualWeekly);
+    const reference = publishedReference();
+    const floor = this._store.floor;
+    const known: Learned = {
+      ...learned.week,
+      ...(reference && { reference }),
+      ...(floor && floor.reset === usage?.week.reset && { floor: floor.perPercent }),
+    };
+    const week = window(usage?.week, this._store.week, known, manualWeekly);
     const session = window(usage?.session, this._store.session, learned.session, manualSession);
     return {
       enabled: this.enabled,
@@ -221,7 +257,17 @@ export class AccountTracker {
       const week = add(this._store.week, learned.week, usage.week, WEEK_MS);
       const session = add(this._store.session, learned.session, usage.session, SESSION_MS);
       const measure = this._store.measure;
-      this._store = { takenAt: now, usage, week, session, learned, ...(measure && { measure }) };
+      let floor = this._store.floor;
+      const reset = usage.week.reset;
+      if (reset !== undefined && floor?.reset !== reset) {
+        const history = await this.loadTimelines(reset - (PAST_WEEKS + 1) * WEEK_MS);
+        floor = { reset, perPercent: pastWeeksFloor(history, reset) };
+      }
+      this._store = {
+        takenAt: now, usage, week, session, learned,
+        ...(measure && { measure }),
+        ...(floor && { floor }),
+      };
       // A measure cannot span a reset.
       const latest = week[week.length - 1];
       if (measure !== undefined && latest !== undefined && latest.percent < measure.percent) delete this._store.measure;

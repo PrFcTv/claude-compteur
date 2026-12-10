@@ -167,13 +167,16 @@ export function activate(context: vscode.ExtensionContext): void {
   const projectsDir = defaultProjectsDir();
   let latestScopedTotals: SessionTotals | undefined;
 
-  function loadTimelines(entrypoints = getEntrypoints()): Promise<SessionTimeline[]> {
+  function loadTimelines(
+    entrypoints = getEntrypoints(),
+    sinceMs = Date.now() - getLimits().weeklyWindowDays * 86_400_000 - 86_400_000,
+  ): Promise<SessionTimeline[]> {
     return listAllSessions(projectsDir, {
       entrypoints,
-      sinceMs: Date.now() - getLimits().weeklyWindowDays * 86_400_000 - 86_400_000,
+      sinceMs,
     });
   }
-  const tracker = new AccountTracker(context.globalStorageUri.fsPath, () => loadTimelines([]));
+  const tracker = new AccountTracker(context.globalStorageUri.fsPath, (sinceMs) => loadTimelines([], sinceMs));
 
   async function buildHoverData(): Promise<HoverCardData> {
     const now = Date.now();

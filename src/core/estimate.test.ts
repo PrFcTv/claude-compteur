@@ -58,3 +58,22 @@ test('other local clients count towards the quota value but not towards VS Code'
 test('VS Code can never exceed the account', () => {
   expect(estimate(r(12, 90_000), { manual: 100 })?.vscode).toBe(12);
 });
+
+const reference = { min: 400, mid: 500, max: 800 };
+
+test('published figures give a central share and a range without any test', () => {
+  expect(estimate(r(80, 20_000), { reference })).toMatchObject({
+    vscode: 40, low: 25, high: 50, exact: true, basis: 'reference',
+  });
+});
+
+test('past weeks raise the floor of the published range', () => {
+  // A past week already held 600 units per percent: the published low and centre cannot be right.
+  const e = estimate(r(80, 24_000), { reference, floor: 600 });
+  expect(e).toMatchObject({ vscode: 40, low: 30, high: 40 });
+});
+
+test('a clean measure replaces the published figures', () => {
+  const e = estimate(r(80, 20_000), { reference, clean: { perPercent: 1000, points: 10 } });
+  expect(e).toMatchObject({ vscode: 20, low: 20, high: 20, basis: 'clean' });
+});

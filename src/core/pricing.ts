@@ -27,7 +27,8 @@ const PRICES: Record<string, Price> = {
   fable: { input: 8, output: 40, cacheRead: 0.2 },
 };
 
-const UNIT_PRICE = PRICES.opus.input;
+/** USD per million equivalent tokens. */
+export const UNIT_PRICE = PRICES.opus.input;
 
 function priceOf(model: string | undefined): Price {
   const name = (model ?? '').toLowerCase();
